@@ -23,6 +23,31 @@ function formatDay(day: string, withYear = false): string {
 
 const n = (value: number) => value.toLocaleString("en-US")
 
+const deviceName = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
+
+function ShareList({ rows }: { rows: Array<{ key: string; label: string; visitors: number }> }) {
+  const total = rows.reduce((sum, r) => sum + r.visitors, 0)
+  return (
+    <ul className="space-y-2.5">
+      {rows.map((r) => {
+        const share = total ? (r.visitors / total) * 100 : 0
+        return (
+          <li key={r.key} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm sm:grid-cols-[minmax(0,12rem)_1fr_auto]">
+            <span className="truncate text-[#d4d4d4]">{r.label}</span>
+            <span className="h-2 overflow-hidden rounded-full bg-[#2a2a2a]">
+              <span className="block h-full rounded-full bg-[#43cc93]/70" style={{ width: `${share}%` }} />
+            </span>
+            <span className="text-right tabular-nums text-[#b3b3b3]">
+              {n(r.visitors)}
+              <span className="ml-2 inline-block w-11 text-xs text-[#8a8a8a]">{share.toFixed(1)}%</span>
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function StatTile({
   label,
   value,
@@ -54,7 +79,6 @@ function StatTile({
 
 export function VisitorStatsView({ stats }: { stats: VisitorStats }) {
   const maxDaily = Math.max(1, ...stats.daily.map((d) => d.visitors))
-  const countryTotal = stats.countries.reduce((sum, c) => sum + c.visitors, 0)
   const since = stats.firstDay ? formatDay(stats.firstDay, true) : "the first visit"
   // Average over complete days only: days before recording began were never
   // recorded, the first day was recorded from mid-day, and today is still
@@ -144,31 +168,47 @@ export function VisitorStatsView({ stats }: { stats: VisitorStats }) {
         {stats.countries.length === 0 ? (
           <p className="text-sm text-[#8a8a8a]">No visits recorded in the last 30 days.</p>
         ) : (
-          <ul className="space-y-2.5">
-            {stats.countries.map((c) => {
-              const share = countryTotal ? (c.visitors / countryTotal) * 100 : 0
-              return (
-                <li key={c.country ?? "unknown"} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm sm:grid-cols-[minmax(0,12rem)_1fr_auto]">
-                  <span className="truncate text-[#d4d4d4]">{countryName(c.country)}</span>
-                  <span className="h-2 overflow-hidden rounded-full bg-[#2a2a2a]">
-                    <span className="block h-full rounded-full bg-[#43cc93]/70" style={{ width: `${share}%` }} />
-                  </span>
-                  <span className="text-right tabular-nums text-[#b3b3b3]">
-                    {n(c.visitors)}
-                    <span className="ml-2 inline-block w-11 text-xs text-[#8a8a8a]">{share.toFixed(1)}%</span>
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
+          <ShareList
+            rows={stats.countries.map((c) => ({
+              key: c.country ?? "unknown",
+              label: countryName(c.country),
+              visitors: c.visitors,
+            }))}
+          />
         )}
       </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {[
+          { title: "By browser", rows: stats.browsers, label: (s: string) => s },
+          { title: "By device", rows: stats.devices, label: deviceName },
+        ].map((section) => (
+          <section key={section.title} className="min-w-0 rounded-xl border border-[#2f2f2f] bg-[#1c1c1c] p-4">
+            <div className="mb-4 flex items-baseline justify-between gap-3">
+              <h2 className="text-base font-semibold">{section.title}</h2>
+              <p className="text-xs text-[#8a8a8a]">
+                {stats.filteredSince ? `Since ${formatDay(stats.filteredSince)}` : "Last 30 days"}
+              </p>
+            </div>
+            {section.rows.length === 0 ? (
+              <p className="text-sm text-[#8a8a8a]">No visits with browser details yet.</p>
+            ) : (
+              <ShareList
+                rows={section.rows.map((r) => ({ key: r.name, label: section.label(r.name), visitors: r.visitors }))}
+              />
+            )}
+          </section>
+        ))}
+      </div>
 
       <p className="text-xs leading-relaxed text-[#8a8a8a]">
         A visitor is one browser, identified by a random ID kept in its local
         storage. Admin pages, the operator&apos;s own browser and automated
         browsers are not recorded. Days are UTC; the daily chart counts each
         browser once per day.
+        {stats.filteredSince
+          ? ` From ${formatDay(stats.filteredSince, true)} a visit counts only after a scroll, click, key press or ten seconds in view, and requests that look automated are dropped, so counts before and after that day are not directly comparable.`
+          : " Stricter counting (after a scroll, click, key press or ten seconds in view) starts with the next recorded visit."}
       </p>
     </div>
   )

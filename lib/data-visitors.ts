@@ -12,11 +12,15 @@ export const VISITORS_BEFORE_UNTIL = "2026-10-17"
 export interface VisitorStats {
   total: number
   firstDay: string | null
+  /** First day recorded with the bot filters and browser fields; null before any. */
+  filteredSince: string | null
   today: number
   last7: number
   last30: number
   daily: Array<{ day: string; visitors: number }>
   countries: Array<{ country: string | null; visitors: number }>
+  browsers: Array<{ name: string; visitors: number }>
+  devices: Array<{ name: string; visitors: number }>
 }
 
 /** Recorded visitor stats from ai_atlas_visitor_stats(); null when unavailable. */

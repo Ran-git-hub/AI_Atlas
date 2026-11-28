@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server"
+import { NextResponse, userAgent, type NextRequest } from "next/server"
 import { createServiceRoleClient } from "@/lib/supabase/service-role"
 
 export const dynamic = "force-dynamic"
@@ -8,7 +8,10 @@ const BOT_RE = /bot|crawler|spider|HeadlessChrome|Lighthouse/i
 
 /** One row per browser per day; repeat pings the same day are ignored. */
 export async function POST(request: NextRequest) {
-  if (BOT_RE.test(request.headers.get("user-agent") ?? "")) {
+  // Browsers always send Accept-Language; scripts posting from data centres
+  // often do not.
+  const ua = userAgent(request)
+  if (ua.isBot || BOT_RE.test(ua.ua) || !request.headers.get("accept-language")) {
     return new NextResponse(null, { status: 204 })
   }
 
@@ -34,6 +37,9 @@ export async function POST(request: NextRequest) {
       day: new Date().toISOString().slice(0, 10),
       first_path: path,
       country: request.headers.get("x-vercel-ip-country"),
+      browser: ua.browser.name ?? "Other",
+      os: ua.os.name ?? "Other",
+      device: ua.device.type ?? "desktop",
     },
     { onConflict: "visitor_id,day", ignoreDuplicates: true },
   )

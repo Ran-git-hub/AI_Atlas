@@ -57,8 +57,19 @@ function beforeSend(event: BeforeSendEvent): BeforeSendEvent | null {
 const VISITOR_ID_KEY = "atlas-visitor-id"
 const VISITOR_PING_KEY = "atlas-visitor-ping"
 
-/** Record this browser once per UTC day in our own table (see /api/visit). */
-function recordVisit() {
+// Scroll does not bubble and several pages scroll an inner panel, so these are
+// caught in the capture phase; wheel covers the globe, which does not scroll.
+const ENGAGED_EVENTS = ["scroll", "wheel", "pointerdown", "keydown", "touchstart"] as const
+const ENGAGED_LISTENER = { capture: true, passive: true } as const
+const ENGAGED_AFTER_MS = 10_000
+
+/**
+ * Record this browser once per UTC day in our own table (see /api/visit), but
+ * only once it behaves like a reader: a scroll, click, key press or touch, or
+ * ten seconds with the page in view. Scripts that load a page and leave, or
+ * render it in a background tab, are not counted.
+ */
+function recordVisitWhenEngaged(): (() => void) | undefined {
   try {
     const path = window.location.pathname
     if (path.startsWith("/admin")) return
@@ -68,6 +79,33 @@ function recordVisit() {
     const today = new Date().toISOString().slice(0, 10)
     if (localStorage.getItem(VISITOR_PING_KEY) === today) return
 
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = () => {
+      clearTimeout(timer)
+      for (const type of ENGAGED_EVENTS) window.removeEventListener(type, onEngaged, ENGAGED_LISTENER)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+    function onEngaged() {
+      stop()
+      sendVisit(path, today)
+    }
+    function onVisibility() {
+      clearTimeout(timer)
+      if (document.visibilityState === "visible") timer = setTimeout(onEngaged, ENGAGED_AFTER_MS)
+    }
+
+    for (const type of ENGAGED_EVENTS) window.addEventListener(type, onEngaged, ENGAGED_LISTENER)
+    document.addEventListener("visibilitychange", onVisibility)
+    onVisibility()
+    return stop
+  } catch {
+    return
+  }
+}
+
+function sendVisit(path: string, today: string) {
+  try {
+    if (localStorage.getItem(VISITOR_PING_KEY) === today) return
     let id = localStorage.getItem(VISITOR_ID_KEY)
     if (!id) {
       id = crypto.randomUUID()
@@ -84,6 +122,6 @@ function recordVisit() {
 }
 
 export function ClientAnalytics() {
-  useEffect(recordVisit, [])
+  useEffect(recordVisitWhenEngaged, [])
   return <Analytics beforeSend={beforeSend} />
 }

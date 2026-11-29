@@ -3,7 +3,6 @@ import Link from "next/link"
 import { ArrowLeft, ExternalLink } from "lucide-react"
 import { unstable_cache } from "next/cache"
 import {
-  getCachedLatestAtlasDataUpdateCetDisplay,
   getCachedUseCasesCatalogRows,
   getUseCasesCatalogRows,
 } from "@/lib/data"
@@ -307,9 +306,8 @@ function RelatedUseCaseCard({ card: row }: { card: RelatedCard }) {
 
 /** The case page body, shared by the public page and the admin preview. */
 export async function UseCaseDetail({ row }: { row: UseCaseCatalogRow }) {
-  const [relatedIndex, latestDataUpdateCet, industries, countries] = await Promise.all([
+  const [relatedIndex, industries, countries] = await Promise.all([
     getCachedRelatedIndex(),
-    getCachedLatestAtlasDataUpdateCetDisplay(),
     getCachedIndustrySummaries(),
     getCachedCountrySummaries(),
   ])
@@ -567,7 +565,7 @@ export async function UseCaseDetail({ row }: { row: UseCaseCatalogRow }) {
       </div>
 
       <div className="mx-auto mt-8 max-w-7xl px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]">
-        <AtlasSiteFooter latestDataUpdateCet={latestDataUpdateCet} layout="inline" />
+        <AtlasSiteFooter layout="inline" />
       </div>
     </main>
   )

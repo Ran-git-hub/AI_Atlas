@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { getCachedLatestAtlasDataUpdateCetDisplay, getPublishedUseCaseCardsByIds } from "@/lib/data"
+import { getPublishedUseCaseCardsByIds } from "@/lib/data"
 import { getAdjacentBlogPosts, getBlogPostBySlug } from "@/lib/data-blog"
 import { isWeeklyBlogPost, type BlogArticleContent } from "@/lib/types-blog"
 import { WeeklyReportContentRenderer } from "@/components/weekly-report/weekly-report-content"
@@ -51,9 +51,8 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   }
 
   const isWeekly = isWeeklyBlogPost(post)
-  const [{ prev, next }, latestDataUpdateCet, relatedUseCases] = await Promise.all([
+  const [{ prev, next }, relatedUseCases] = await Promise.all([
     getAdjacentBlogPosts(post),
-    getCachedLatestAtlasDataUpdateCetDisplay(),
     !isWeekly && post.relatedCaseIds.length > 0
       ? getPublishedUseCaseCardsByIds(post.relatedCaseIds)
       : Promise.resolve([]),
@@ -214,7 +213,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
       </div>
 
       <div className="mx-auto mt-6 max-w-7xl px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]">
-        <AtlasSiteFooter latestDataUpdateCet={latestDataUpdateCet} layout="inline" />
+        <AtlasSiteFooter layout="inline" />
       </div>
     </main>
   )

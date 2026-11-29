@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { ShareRow } from "@/components/share-row"
@@ -52,7 +53,12 @@ const FOOTER_COLUMNS: Array<{
 ]
 
 export interface AtlasSiteFooterProps {
-  latestDataUpdateCet: string
+  /**
+   * Omit on cached detail pages: the time changes daily, and printing it in
+   * their HTML would make every one of them a changed, billed ISR write each
+   * day. Without it the footer reads /api/latest-data-update in the browser.
+   */
+  latestDataUpdateCet?: string
   /** Globe: fixed bottom bar; index: flows below main content */
   layout?: "fixed" | "inline"
   /** Used for the X/email share text; LinkedIn reads the page's OG tags instead. */
@@ -62,11 +68,30 @@ export interface AtlasSiteFooterProps {
 const linkClass =
   "text-[15px] text-slate-400 transition-colors hover:text-[#43cc93] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#43cc93]/40"
 
+function useLatestDataUpdate(fromServer: string | undefined): string {
+  const [fetched, setFetched] = useState("—")
+  useEffect(() => {
+    if (fromServer !== undefined) return
+    let cancelled = false
+    fetch("/api/latest-data-update")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { value?: unknown } | null) => {
+        if (!cancelled && typeof body?.value === "string") setFetched(body.value)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [fromServer])
+  return fromServer ?? fetched
+}
+
 export function AtlasSiteFooter({
-  latestDataUpdateCet,
+  latestDataUpdateCet: latestFromServer,
   layout = "fixed",
   shareTitle,
 }: AtlasSiteFooterProps) {
+  const latestDataUpdateCet = useLatestDataUpdate(latestFromServer)
   const pathname = usePathname()
   const shareUrl = publicAbsoluteUrl(pathname || "/")
 

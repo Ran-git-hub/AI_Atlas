@@ -285,18 +285,34 @@ export async function getBlogPostsWithRelatedCaseIds(): Promise<BlogPostRelatedI
   return [...remote].sort((a, b) => blogListSortKeyMs(b) - blogListSortKeyMs(a))
 }
 
+async function fetchBlogRowBySlug(supabase: SupabaseClient, slugNorm: string): Promise<BlogRow | null> {
+  const { data, error } = await supabase.from(TABLE).select("*").eq("slug", slugNorm).maybeSingle()
+  if (error) {
+    console.error("[blog] getBlogPostBySlug", error.message)
+    return null
+  }
+  return (data as BlogRow | null) ?? null
+}
+
+/** Tagged so the blog purge reaches the cached post page, not only the lists. */
+const getCachedBlogRowBySlug = unstable_cache(
+  async (slugNorm: string) => {
+    const supabase = createServiceRoleClient()
+    if (!supabase) throw new Error("service role client unavailable")
+    return fetchBlogRowBySlug(supabase, slugNorm)
+  },
+  ["blog-post-by-slug-v1"],
+  { revalidate: 86400, tags: [CACHE_TAGS.blog] },
+)
+
 async function loadBlogPostBySlug(slug: string): Promise<BlogPost | null> {
   const slugNorm = normalizeBlogSlugParam(slug)
   let post: BlogPost | null = null
   try {
-    const supabase = await createClient()
-    const { data, error } = await supabase.from(TABLE).select("*").eq("slug", slugNorm).maybeSingle()
-
-    if (error) {
-      console.error("[blog] getBlogPostBySlug", error.message)
-    } else if (data) {
-      post = mapFullRow(data as BlogRow)
-    }
+    const row = createServiceRoleClient()
+      ? await getCachedBlogRowBySlug(slugNorm)
+      : await fetchBlogRowBySlug(await createClient(), slugNorm)
+    if (row) post = mapFullRow(row)
   } catch (e) {
     console.error("[blog] getBlogPostBySlug", e)
   }
@@ -314,7 +330,7 @@ export async function getAdjacentBlogPosts(post: BlogPost): Promise<{
   prev: BlogPostListItem | null
   next: BlogPostListItem | null
 }> {
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient() ?? (await createClient())
 
   if (post.postKind === "weekly_report" && post.weekStart) {
     if (post.id.startsWith("local-stub:")) {

@@ -34,6 +34,12 @@ type Params = {
   industry: string
 }
 
+/** Rendered on first visit, then served from the cache instead of per request. */
+export async function generateStaticParams(): Promise<Params[]> {
+  return []
+}
+export const revalidate = 86400
+
 export async function generateMetadata({ params }: { params: Promise<Params> }) {
   const { industry } = await params
   const detail = await getIndustryDetail(industry)

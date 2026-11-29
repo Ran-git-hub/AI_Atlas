@@ -798,6 +798,70 @@ export async function getUseCaseOgSummary(id: string): Promise<{
   }
 }
 
+export interface RelatedUseCaseCard {
+  id: string
+  title: string
+  companyName: string | null
+  industry: string | null
+  country: string | null
+}
+
+/** Lightweight published-only lookup for blog article related_case_ids. */
+export async function getPublishedUseCaseCardsByIds(
+  ids: string[]
+): Promise<RelatedUseCaseCard[]> {
+  const uniqueIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)))
+  if (uniqueIds.length === 0) return []
+
+  const supabase = createServiceRoleClient() ?? (await createClient())
+  const { data, error } = await supabase
+    .from("AI_Atlas_Use_Cases")
+    .select("id,title,company_id,industry,country")
+    .in("id", uniqueIds)
+    .eq("status", "published")
+
+  if (error || !data || data.length === 0) return []
+
+  const str = (v: unknown) => (v == null ? "" : String(v).trim())
+  const rows = data as Array<Record<string, unknown>>
+  const companyIds = Array.from(
+    new Set(rows.map((r) => str(r.company_id)).filter(Boolean))
+  )
+
+  const companyNameById = new Map<string, string>()
+  if (companyIds.length > 0) {
+    const { data: companies } = await supabase
+      .from("AI_Atlas_Companies")
+      .select("id,name")
+      .in("id", companyIds)
+      .eq("status", "published")
+    for (const c of (companies ?? []) as Array<Record<string, unknown>>) {
+      const cid = str(c.id)
+      const cname = str(c.name)
+      if (cid && cname) companyNameById.set(cid, cname)
+    }
+  }
+
+  const cardById = new Map<string, RelatedUseCaseCard>()
+  for (const r of rows) {
+    const id = str(r.id)
+    const title = str(r.title)
+    if (!id || !title) continue
+    const cid = str(r.company_id)
+    cardById.set(id, {
+      id,
+      title,
+      companyName: cid ? (companyNameById.get(cid) ?? null) : null,
+      industry: str(r.industry) || null,
+      country: str(r.country) || null,
+    })
+  }
+
+  return uniqueIds
+    .map((id) => cardById.get(id))
+    .filter((card): card is RelatedUseCaseCard => Boolean(card))
+}
+
 function formatUtcMsAsCentralEurope(ms: number): string {
   return formatAtlasDateTime(ms)
 }

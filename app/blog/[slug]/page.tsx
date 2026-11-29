@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { getCachedLatestAtlasDataUpdateCetDisplay } from "@/lib/data"
+import { getCachedLatestAtlasDataUpdateCetDisplay, getPublishedUseCaseCardsByIds } from "@/lib/data"
 import { getAdjacentBlogPosts, getBlogPostBySlug } from "@/lib/data-blog"
 import { isWeeklyBlogPost, type BlogArticleContent } from "@/lib/types-blog"
 import { WeeklyReportContentRenderer } from "@/components/weekly-report/weekly-report-content"
@@ -50,11 +50,14 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
     notFound()
   }
 
-  const [{ prev, next }, latestDataUpdateCet] = await Promise.all([
+  const isWeekly = isWeeklyBlogPost(post)
+  const [{ prev, next }, latestDataUpdateCet, relatedUseCases] = await Promise.all([
     getAdjacentBlogPosts(post),
     getCachedLatestAtlasDataUpdateCetDisplay(),
+    !isWeekly && post.relatedCaseIds.length > 0
+      ? getPublishedUseCaseCardsByIds(post.relatedCaseIds)
+      : Promise.resolve([]),
   ])
-  const isWeekly = isWeeklyBlogPost(post)
   const postUrl = absoluteUrl(`/blog/${encodeURIComponent(post.slug)}`)
   const shareMeta = [
     isWeekly ? "Weekly report" : "Article",
@@ -126,7 +129,43 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
         {isWeekly ? (
           <WeeklyReportContentRenderer content={post.content} relatedCaseIds={post.relatedCaseIds} />
         ) : (
-          <BlogArticleBody content={post.content as BlogArticleContent} />
+          <>
+            <BlogArticleBody content={post.content as BlogArticleContent} />
+            {relatedUseCases.length > 0 ? (
+              <section
+                aria-labelledby="article-related-use-cases-heading"
+                className="mt-6 rounded-lg border border-slate-800 bg-[#1a1a1a] px-4 py-5 md:px-5"
+              >
+                <h2
+                  id="article-related-use-cases-heading"
+                  className="mb-3 text-base font-semibold text-[#f5f5f5]"
+                >
+                  Related Use Cases ({relatedUseCases.length})
+                </h2>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {relatedUseCases.map((item) => {
+                    const meta = [item.companyName, item.industry, item.country]
+                      .filter(Boolean)
+                      .join(" · ")
+                    return (
+                      <Link
+                        key={item.id}
+                        href={`/use-cases/${item.id}`}
+                        className="group flex flex-col justify-between rounded-lg border border-slate-800 bg-[#141414] px-3.5 py-3 transition-colors hover:border-cyan-500/40"
+                      >
+                        <span className="text-sm font-medium leading-snug text-slate-200 transition-colors group-hover:text-cyan-300">
+                          {item.title}
+                        </span>
+                        {meta ? (
+                          <span className="mt-2 text-xs text-slate-400">{meta}</span>
+                        ) : null}
+                      </Link>
+                    )
+                  })}
+                </div>
+              </section>
+            ) : null}
+          </>
         )}
 
         <div className="mt-10 flex items-center justify-between border-t border-slate-800 pt-6">

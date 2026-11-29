@@ -9,27 +9,32 @@ function articleMarkdownSource(content: BlogArticleContent): string {
   return (content.markdown ?? content.body ?? "").trim()
 }
 
+function omitNode<T extends { node?: unknown }>({ node, ...rest }: T): Omit<T, "node"> {
+  void node
+  return rest
+}
+
 const mdComponents: Components = {
   h1: ({ className, ...props }) => (
     <h1
       className={cn("mb-3 mt-8 text-2xl font-bold tracking-tight text-[#f5f5f5] first:mt-0", className)}
-      {...props}
+      {...omitNode(props)}
     />
   ),
   h2: ({ className, ...props }) => (
     <h2
       className={cn("mb-2 mt-6 border-b border-slate-800 pb-1.5 text-xl font-semibold text-[#f5f5f5]", className)}
-      {...props}
+      {...omitNode(props)}
     />
   ),
   h3: ({ className, ...props }) => (
-    <h3 className={cn("mb-2 mt-5 text-lg font-semibold text-slate-100", className)} {...props} />
+    <h3 className={cn("mb-2 mt-5 text-lg font-semibold text-slate-100", className)} {...omitNode(props)} />
   ),
   h4: ({ className, ...props }) => (
-    <h4 className={cn("mb-2 mt-4 text-base font-semibold text-slate-200", className)} {...props} />
+    <h4 className={cn("mb-2 mt-4 text-base font-semibold text-slate-200", className)} {...omitNode(props)} />
   ),
   p: ({ className, ...props }) => (
-    <p className={cn("mb-3 text-base leading-relaxed text-slate-300 last:mb-0", className)} {...props} />
+    <p className={cn("mb-3 text-base leading-relaxed text-slate-300 last:mb-0", className)} {...omitNode(props)} />
   ),
   a: ({ className, href, ...props }) => {
     const external = Boolean(href && /^https?:\/\//i.test(href))
@@ -39,48 +44,48 @@ const mdComponents: Components = {
         className={cn("font-medium text-cyan-400 underline decoration-cyan-500/40 underline-offset-2 hover:text-cyan-300", className)}
         rel={external ? "noopener noreferrer" : undefined}
         target={external ? "_blank" : undefined}
-        {...props}
+        {...omitNode(props)}
       />
     )
   },
   ul: ({ className, ...props }) => (
-    <ul className={cn("mb-3 list-disc space-y-1 pl-5 text-base text-slate-300", className)} {...props} />
+    <ul className={cn("mb-3 list-disc space-y-1 pl-5 text-base text-slate-300", className)} {...omitNode(props)} />
   ),
   ol: ({ className, ...props }) => (
-    <ol className={cn("mb-3 list-decimal space-y-1 pl-5 text-base text-slate-300", className)} {...props} />
+    <ol className={cn("mb-3 list-decimal space-y-1 pl-5 text-base text-slate-300", className)} {...omitNode(props)} />
   ),
-  li: ({ className, ...props }) => <li className={cn("leading-relaxed", className)} {...props} />,
+  li: ({ className, ...props }) => <li className={cn("leading-relaxed", className)} {...omitNode(props)} />,
   blockquote: ({ className, ...props }) => (
     <blockquote
       className={cn("mb-3 border-l-2 border-cyan-500/35 pl-3 text-base italic text-slate-400", className)}
-      {...props}
+      {...omitNode(props)}
     />
   ),
-  hr: ({ className, ...props }) => <hr className={cn("my-6 border-slate-800", className)} {...props} />,
+  hr: ({ className, ...props }) => <hr className={cn("my-6 border-slate-800", className)} {...omitNode(props)} />,
   table: ({ className, ...props }) => (
     <div className="mb-3 overflow-x-auto rounded-lg border border-slate-800">
-      <table className={cn("w-full min-w-[16rem] border-collapse text-left text-sm text-slate-300", className)} {...props} />
+      <table className={cn("w-full min-w-[16rem] border-collapse text-left text-sm text-slate-300", className)} {...omitNode(props)} />
     </div>
   ),
-  thead: ({ className, ...props }) => <thead className={cn("bg-slate-900/80", className)} {...props} />,
+  thead: ({ className, ...props }) => <thead className={cn("bg-slate-900/80", className)} {...omitNode(props)} />,
   th: ({ className, ...props }) => (
-    <th className={cn("border border-slate-800 px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-200", className)} {...props} />
+    <th className={cn("border border-slate-800 px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-200", className)} {...omitNode(props)} />
   ),
   td: ({ className, ...props }) => (
-    <td className={cn("border border-slate-800 px-2.5 py-2 align-top", className)} {...props} />
+    <td className={cn("border border-slate-800 px-2.5 py-2 align-top", className)} {...omitNode(props)} />
   ),
-  tr: ({ className, ...props }) => <tr className={cn("even:bg-slate-900/40", className)} {...props} />,
+  tr: ({ className, ...props }) => <tr className={cn("even:bg-slate-900/40", className)} {...omitNode(props)} />,
   pre: ({ className, ...props }) => (
     <pre
       className={cn("mb-3 overflow-x-auto rounded-lg border border-slate-800 bg-[#0d1117] p-3 text-xs leading-relaxed", className)}
-      {...props}
+      {...omitNode(props)}
     />
   ),
   code: ({ className, children, ...props }) => {
     const isBlock = typeof className === "string" && className.includes("language-")
     if (isBlock) {
       return (
-        <code className={cn("block font-mono text-slate-200", className)} {...props}>
+        <code className={cn("block font-mono text-slate-200", className)} {...omitNode(props)}>
           {children}
         </code>
       )
@@ -91,7 +96,7 @@ const mdComponents: Components = {
           "rounded bg-slate-800/90 px-1 py-0.5 font-mono text-[0.85em] text-cyan-200/90",
           className,
         )}
-        {...props}
+        {...omitNode(props)}
       >
         {children}
       </code>
@@ -99,11 +104,11 @@ const mdComponents: Components = {
   },
   img: ({ className, alt, ...props }) => (
     <span className="mb-3 block">
-      <img className={cn("max-h-[min(70vh,32rem)] max-w-full rounded-md border border-slate-800", className)} alt={alt ?? ""} {...props} />
+      <img className={cn("max-h-[min(70vh,32rem)] max-w-full rounded-md border border-slate-800", className)} alt={alt ?? ""} {...omitNode(props)} />
     </span>
   ),
   strong: ({ className, ...props }) => (
-    <strong className={cn("font-semibold text-slate-100", className)} {...props} />
+    <strong className={cn("font-semibold text-slate-100", className)} {...omitNode(props)} />
   ),
 }
 

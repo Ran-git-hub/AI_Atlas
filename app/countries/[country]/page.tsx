@@ -1,6 +1,5 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { getCachedLatestAtlasDataUpdateCetDisplay } from "@/lib/data"
 import { getCountryDetail } from "@/lib/data-countries"
 import { AtlasAppTopRow } from "@/components/atlas-app-top-row"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
@@ -56,10 +55,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }) 
 
 export default async function CountryDetailPage({ params }: { params: Promise<Params> }) {
   const { country } = await params
-  const [detail, latestDataUpdateCet] = await Promise.all([
-    getCountryDetail(country),
-    getCachedLatestAtlasDataUpdateCetDisplay(),
-  ])
+  const detail = await getCountryDetail(country)
 
   if (!detail) {
     notFound()
@@ -146,7 +142,7 @@ export default async function CountryDetailPage({ params }: { params: Promise<Pa
       </div>
 
       <div className="mx-auto mt-8 max-w-7xl px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]">
-        <AtlasSiteFooter latestDataUpdateCet={latestDataUpdateCet} layout="inline" />
+        <AtlasSiteFooter layout="inline" />
       </div>
     </main>
   )

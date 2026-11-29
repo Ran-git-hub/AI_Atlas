@@ -1,7 +1,6 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import type { CSSProperties } from "react"
-import { getCachedLatestAtlasDataUpdateCetDisplay } from "@/lib/data"
 import {
   getCachedIndustrySummaries,
   getIndustryDetail,
@@ -66,10 +65,9 @@ export async function generateMetadata({ params }: { params: Promise<Params> }) 
 
 export default async function IndustryDetailPage({ params }: { params: Promise<Params> }) {
   const { industry } = await params
-  const [detail, industries, latestDataUpdateCet] = await Promise.all([
+  const [detail, industries] = await Promise.all([
     getIndustryDetail(industry),
     getCachedIndustrySummaries(),
-    getCachedLatestAtlasDataUpdateCetDisplay(),
   ])
 
   if (!detail) {
@@ -173,7 +171,7 @@ export default async function IndustryDetailPage({ params }: { params: Promise<P
       </div>
 
       <div className={`${bodyPad} mt-8 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]`}>
-        <AtlasSiteFooter latestDataUpdateCet={latestDataUpdateCet} layout="inline" />
+        <AtlasSiteFooter layout="inline" />
       </div>
     </main>
   )

@@ -12,6 +12,11 @@ import { pageMetadata } from "@/lib/page-metadata"
 import { absoluteUrl } from "@/lib/site-url"
 
 import { formatAtlasDate, formatAtlasDateRange } from "@/lib/format-date"
+
+/** Rendered on first visit, then served from the cache instead of per request. */
+export async function generateStaticParams() {
+  return []
+}
 export const revalidate = 86400
 
 const blogShellPad =

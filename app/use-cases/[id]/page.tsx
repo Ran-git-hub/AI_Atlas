@@ -14,7 +14,6 @@ import {
 import { CACHE_TAGS } from "@/lib/cache-tags"
 import type { UseCaseCatalogRow } from "@/lib/types"
 import { isUseCasePendingValidation, isUseCasePublished, useCaseDisplayName } from "@/lib/types"
-import { hasAdminSession } from "@/lib/admin-session"
 import { getCachedIndustrySummaries, slugifyTaxonomyValue } from "@/lib/data-industries"
 import { getCachedCountrySummaries } from "@/lib/data-countries"
 import { AtlasAppTopRow } from "@/components/atlas-app-top-row"
@@ -316,16 +315,24 @@ function RelatedUseCaseCard({ card: row }: { card: RelatedCard }) {
 }
 
 /**
- * The row this viewer may see. An unpublished case has not been through human
- * review, so it exists for an admin session only; everyone else gets the same
- * 404 as for an id that does not exist. Memoised per request so the metadata
- * and the page share one lookup, as getUseCaseCatalogRowById does.
+ * Rendered on first visit and then served from the cache, instead of rendered
+ * per request; per-request rendering of ~700 case pages was the bulk of the
+ * project's Fluid Active CPU. Purged with CACHE_TAGS.useCases, else daily.
+ */
+export async function generateStaticParams() {
+  return []
+}
+export const revalidate = 86400
+
+/**
+ * The row the public may see. An unpublished case has not been through human
+ * review, so it gets the same 404 as an id that does not exist; admins review
+ * it in /admin. Reading the admin cookie here would make every case page render
+ * per request. Memoised so the metadata and the page share one lookup.
  */
 const getViewableRow = cache(async (id: string) => {
   const row = await getUseCaseCatalogRowById(id)
-  if (!row) return null
-  if (isUseCasePublished(row)) return row
-  return (await hasAdminSession()) ? row : null
+  return row && isUseCasePublished(row) ? row : null
 })
 
 function trimMetaDescription(text: string, max = 155): string {

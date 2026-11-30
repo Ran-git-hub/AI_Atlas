@@ -16,7 +16,7 @@ export function AtlasAppTopRow({
   return (
     <div
       className={cn(
-        "relative w-full min-w-0 atlas-header:grid atlas-header:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] atlas-header:items-center atlas-header:gap-x-3 atlas-header:gap-y-2",
+        "relative w-full min-w-0 atlas-header:grid atlas-header:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] atlas-header:items-center atlas-header:gap-x-3 atlas-header:gap-y-2",
         className,
       )}
     >

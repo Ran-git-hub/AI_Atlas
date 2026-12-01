@@ -66,25 +66,14 @@ export interface DataQualityIssue {
 }
 
 export interface WeeklyReportContent {
-  systemHealth: SystemHealth
   overview: {
     newUseCases: number
     newCompanies: number
     countriesCount: number
     industriesCount: number
   }
-  agentMetrics: AgentMetrics
   highlights: WeeklyReportHighlight[]
   trends: WeeklyReportTrend[]
-  searchStrategy: {
-    queryPerformance: QueryPerformance[]
-    newQueriesAdded: string[]
-  }
-  dataQuality: {
-    issues: DataQualityIssue[]
-  }
-  observations: string[]
-  nextSteps: NextStep[]
 }
 
 export interface WeeklyReport {

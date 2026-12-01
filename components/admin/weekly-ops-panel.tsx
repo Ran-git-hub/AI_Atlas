@@ -302,10 +302,10 @@ export function WeeklyOpsPanel({
           />
           <Metric
             label="Failed gate"
-            value={String(metrics.recordsFailedQualityGate)}
-            color={metrics.recordsFailedQualityGate > 0 ? AMBER : undefined}
+            value={String(metrics.recordsFailedQualityGate ?? "—")}
+            color={(metrics.recordsFailedQualityGate ?? 0) > 0 ? AMBER : undefined}
           />
-          <Metric label="Errors caught" value={String(metrics.totalErrorsIntercepted)} />
+          <Metric label="Errors caught" value={String(metrics.totalErrorsIntercepted ?? "—")} />
         </div>
       ) : null}
 
@@ -493,13 +493,13 @@ export function WeeklyOpsPanel({
                   ))}
                 </ul>
               )}
-              {row.searchStrategy.newQueriesAdded.length > 0 && (
+              {(row.searchStrategy.newQueriesAdded?.length ?? 0) > 0 && (
                 <div>
                   <p className="mb-1.5 text-xs uppercase tracking-wider" style={{ color: MUTED }}>
                     New queries added
                   </p>
                   <ul className="space-y-1">
-                    {row.searchStrategy.newQueriesAdded.map((q, i) => (
+                    {row.searchStrategy.newQueriesAdded?.map((q, i) => (
                       <li key={i} className="text-[13px] leading-relaxed" style={{ color: MUTED }}>
                         + {q}
                       </li>

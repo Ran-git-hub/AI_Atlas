@@ -86,7 +86,7 @@ export interface WeeklyAdminRow {
   observations: string[] | null
   searchStrategy: {
     queryPerformance: QueryPerformance[]
-    newQueriesAdded: string[]
+    newQueriesAdded?: string[]
   } | null
   searchToolUsage: SearchToolUsage | null
   dataQuality: WeekDataQuality | null

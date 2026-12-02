@@ -12,6 +12,20 @@ const asObj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray
 const asStr = (v: unknown): string => (typeof v === "string" ? v.trim() : "")
 const asObjs = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(asObj) : [])
 
+const asCount = (v: unknown): number => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN
+  return Number.isInteger(n) ? n : 0
+}
+
+const isHttpUrl = (v: string): boolean => {
+  try {
+    const u = new URL(v)
+    return u.protocol === "http:" || u.protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
 function readPick(raw: unknown): WeeklyReportPick | null {
   const o = asObj(raw)
   const id = asStr(o.use_case_id) || asStr(o.id)
@@ -39,8 +53,8 @@ function readDataContext(raw: unknown): WeeklyReportDataContext {
     sameCompanyUCs: readCaseRefs(o.sameCompanyUCs),
     sameIndustryUCs: readCaseRefs(o.sameIndustryUCs),
     multiDeploymentPattern: asObjs(o.multiDeploymentPattern)
-      .map((m) => ({ companyName: asStr(m.company_name), publishedUCsLast90d: Number(m.publishedUCsLast90d) || 0 }))
-      .filter((m) => m.companyName && m.publishedUCsLast90d > 0),
+      .map((m) => ({ companyName: asStr(m.company_name), publishedUCsLast90d: asCount(m.publishedUCsLast90d) }))
+      .filter((m) => m.companyName && m.publishedUCsLast90d >= 3),
   }
 }
 
@@ -53,7 +67,7 @@ function readNews(raw: unknown): WeeklyReportNewsItem[] {
       sourceName: asStr(o.source_name),
       publishedAt: asStr(o.published_at),
     }))
-    .filter((n) => n.title && /^https?:\/\//i.test(n.url))
+    .filter((n) => n.title && isHttpUrl(n.url))
 }
 
 /**

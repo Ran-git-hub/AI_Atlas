@@ -161,6 +161,9 @@ http://localhost:3000
 | `SUPABASE_SERVICE_ROLE_KEY` | Recommended | Server-only key for privileged reads and maintenance scripts |
 | `NEXT_DEV_LAN_ORIGINS` | Optional | Comma-separated dev origins for testing from another device on the LAN |
 | `BLOG_DISABLE_WEEKLY_STUB` | Optional | Weekly report stubs are served in `next dev` only, never in production; set to `true` or `1` to disable them in dev too |
+| `REVALIDATE_SECRET` | Optional | Bearer secret for `POST /api/revalidate`; also accepted on `/api/admin/*` until `ADMIN_ACCEPTS_REVALIDATE_SECRET` is `0` |
+| `WEEKLY_OPS_MACHINE_TOKEN` | Optional | Bearer token the weekly ops cron sends to `/api/admin/*`; never accepted by `/api/revalidate` |
+| `ADMIN_ACCEPTS_REVALIDATE_SECRET` | Optional | Set to `0` to stop `/api/admin/*` accepting `REVALIDATE_SECRET` (default: accepted, for the transition) |
 
 ## Available Scripts
 

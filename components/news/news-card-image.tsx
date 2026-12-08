@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 function sourceInitial(source: string): string {
   const trimmed = source.trim()
@@ -57,6 +57,7 @@ export function NewsCardImage({
 }) {
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
   const useXIcon = isXSource(articleUrl, sourceName)
   const [prevImageSource, setPrevImageSource] = useState({ articleUrl, useXIcon })
   if (prevImageSource.articleUrl !== articleUrl || prevImageSource.useXIcon !== useXIcon) {
@@ -70,24 +71,48 @@ export function NewsCardImage({
     if (!articleUrl) return
 
     const controller = new AbortController()
-    fetch(`/api/news-image?url=${encodeURIComponent(articleUrl)}&version=2`, {
-      signal: controller.signal,
-    })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: unknown) => {
-        if (!data || typeof data !== "object") return
-        const nextUrl = (data as { imageUrl?: unknown }).imageUrl
-        if (typeof nextUrl === "string" && nextUrl) setImageUrl(nextUrl)
+    const load = () => {
+      fetch(`/api/news-image?url=${encodeURIComponent(articleUrl)}&version=2`, {
+        signal: controller.signal,
       })
-      .catch(() => {
-        /* keep fallback */
-      })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data: unknown) => {
+          if (!data || typeof data !== "object") return
+          const nextUrl = (data as { imageUrl?: unknown }).imageUrl
+          if (typeof nextUrl === "string" && nextUrl) setImageUrl(nextUrl)
+        })
+        .catch(() => {
+          /* keep fallback */
+        })
+    }
 
-    return () => controller.abort()
+    // Ask for the image only once the card is near the viewport, so a long
+    // list does not fire one request per card on first render.
+    const element = containerRef.current
+    if (!element || typeof IntersectionObserver === "undefined") {
+      load()
+      return () => controller.abort()
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        observer.disconnect()
+        load()
+      },
+      { rootMargin: "200px" },
+    )
+    observer.observe(element)
+
+    return () => {
+      observer.disconnect()
+      controller.abort()
+    }
   }, [articleUrl, useXIcon])
 
   return (
     <div
+      ref={containerRef}
       className="relative aspect-[16/10] w-full overflow-hidden rounded-md border border-slate-800 bg-slate-900 sm:max-w-[220px]"
     >
       {useXIcon ? (

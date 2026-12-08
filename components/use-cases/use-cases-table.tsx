@@ -503,7 +503,7 @@ export function UseCasesTable({
         setActiveDetail({ ...current, status: newStatus })
       }
       try {
-        const res = await fetch(`/api/use-cases/${encodeURIComponent(id)}`, {
+        const res = await fetch(`/api/admin/use-cases/${encodeURIComponent(id)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: newStatus }),
@@ -2040,6 +2040,7 @@ export function UseCasesTable({
           canGoBack={detailHistoryLen > 0}
           onClose={closeDetail}
           onStatusChange={enableStatusChange ? handleStatusChange : undefined}
+          admin={enableStatusChange}
         />
       ) : null}
 
@@ -2074,7 +2075,7 @@ function StatusSelectCell({
       setCurrentValue(next)
       setIsSaving(true)
       try {
-        const res = await fetch(`/api/use-cases/${encodeURIComponent(id)}`, {
+        const res = await fetch(`/api/admin/use-cases/${encodeURIComponent(id)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: next }),

@@ -25,7 +25,7 @@ export async function hasAdminSession(): Promise<boolean> {
  */
 
 /**
- * For /api/admin/* handlers and PATCH /api/use-cases/*: null when the request
+ * For /api/admin/* handlers: null when the request
  * may proceed, otherwise the 401 to return. Like middleware, it accepts the
  * weekly-ops cron's machine token as well as an admin session.
  */

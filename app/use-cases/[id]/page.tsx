@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import { notFound, permanentRedirect } from "next/navigation"
 import { cache } from "react"
 import { getCachedUseCaseView } from "@/lib/data"
+import { checkUseCaseId } from "@/lib/use-case-id"
 import { useCaseDisplayName } from "@/lib/types"
 import { pageMetadata } from "@/lib/page-metadata"
 import { viewFingerprint } from "@/lib/view-fingerprint"
@@ -45,8 +46,11 @@ export async function generateMetadata({
   params,
 }: UseCaseDetailPageProps): Promise<Metadata> {
   const { id } = await params
+  const checked = checkUseCaseId(id)
+  if (checked.kind === "invalid") notFound()
+  if (checked.kind === "redirect") permanentRedirect(`/use-cases/${checked.id}`)
   const view = await getViewableView(id)
-  if (!view) return { title: "Use case" }
+  if (!view) notFound()
   const { row } = view
   const title = useCaseDisplayName(row)
   const desc = row.description?.trim()
@@ -72,6 +76,9 @@ export async function generateMetadata({
 
 export default async function UseCaseDetailPage({ params }: UseCaseDetailPageProps) {
   const { id } = await params
+  const checked = checkUseCaseId(id)
+  if (checked.kind === "invalid") notFound()
+  if (checked.kind === "redirect") permanentRedirect(`/use-cases/${checked.id}`)
   const view = await getViewableView(id)
   if (!view) notFound()
   const { row, related } = view

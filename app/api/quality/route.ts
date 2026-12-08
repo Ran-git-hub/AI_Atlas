@@ -721,8 +721,8 @@ export async function buildQualityReport(window?: QualityWindow) {
 /**
  * The report, cached - not the rows it is built from.
  *
- * This route is public and unauthenticated (middleware.ts only guards /admin,
- * /api/admin and PATCH on /api/use-cases), it is force-dynamic, and every GET
+ * This route is public and unauthenticated (middleware.ts only guards /admin
+ * and /api/admin), it is force-dynamic, and every GET
  * used to run two full select("*") scans: 1702 use cases and 1302 companies,
  * 6.77 MB a call, of which 3.75 MB is the content column fetched only so a
  * rule can ask whether it is blank. The dashboard fetches this on mount and

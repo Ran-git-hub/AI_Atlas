@@ -25,12 +25,7 @@ export async function middleware(request: NextRequest) {
   // Every /api/admin/* request needs a session, whatever the method: these
   // routes read and write operator-only data. Guarding PATCH alone left any
   // GET or POST under /api/admin open.
-  // /api/use-cases/* stays PATCH-only — its GET serves the public site.
-  const needsSession =
-    pathname.startsWith("/api/admin") ||
-    (pathname.startsWith("/api/use-cases") && request.method === "PATCH")
-
-  if (needsSession) {
+  if (pathname.startsWith("/api/admin")) {
     // The weekly ops writer is a cron, not a browser: it presents the shared
     // machine token instead of a session cookie.
     if (hasMachineToken(request.headers.get("authorization"))) {
@@ -49,5 +44,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/api/use-cases/:path*", "/api/admin/:path*"],
+  matcher: ["/admin/:path*", "/api/admin/:path*"],
 }

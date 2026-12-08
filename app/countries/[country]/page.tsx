@@ -9,6 +9,7 @@ import { IndustryStats } from "@/components/industries/industry-stats"
 import { IndustryUseCaseCard } from "@/components/industries/industry-use-case-card"
 import { UseCaseLinkIndex } from "@/components/use-cases/use-case-link-index"
 import { hubMetaDescription, pageMetadata } from "@/lib/page-metadata"
+import { viewFingerprint } from "@/lib/view-fingerprint"
 import { breadcrumbSchema, jsonLdProps } from "@/lib/structured-data"
 import { formatAtlasDate } from "@/lib/format-date"
 
@@ -47,16 +48,19 @@ export async function generateMetadata({ params }: { params: Promise<Params> }) 
   }
   const { detail } = view
 
-  return pageMetadata({
-    title: `AI Use Cases in ${detail.name} — AI Atlas`,
-    description: hubMetaDescription({
-      place: detail.name,
-      useCaseCount: detail.useCaseCount,
-      organizations: detail.topCompanies.map((item) => item.name),
-      span: detail.industryCount === 1 ? "1 industry" : `${detail.industryCount} industries`,
+  return {
+    ...pageMetadata({
+      title: `AI Use Cases in ${detail.name} — AI Atlas`,
+      description: hubMetaDescription({
+        place: detail.name,
+        useCaseCount: detail.useCaseCount,
+        organizations: detail.topCompanies.map((item) => item.name),
+        span: detail.industryCount === 1 ? "1 industry" : `${detail.industryCount} industries`,
+      }),
+      path: `/countries/${encodeURIComponent(detail.slug)}`,
     }),
-    path: `/countries/${encodeURIComponent(detail.slug)}`,
-  })
+    other: { "atlas-view": viewFingerprint(view) },
+  }
 }
 
 export default async function CountryDetailPage({ params }: { params: Promise<Params> }) {

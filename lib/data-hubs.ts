@@ -79,18 +79,22 @@ export type IndustryView = {
   industries: IndustryNavItem[]
 }
 
+/** The uncached body of getCachedIndustryView, also read by scripts/check-page-fingerprints.mjs. */
+export async function buildIndustryView(slug: string): Promise<IndustryView | null> {
+  if (!SLUG_RE.test(slug)) return null
+  const counts = await fetchPublishedTaxonomyCounts()
+  const taxon = taxaOf(counts, "industry", "Uncategorized").find((t) => t.slug === slug)
+  if (!taxon) return null
+  const rows = await fetchPublishedRowsByTaxonomy("industry", taxon.values, taxon.includeNull)
+  const detail = buildIndustryDetail(rows, slug)
+  if (!detail) throw new Error(`Industry view for ${slug} found no rows for a counted industry`)
+  return { detail, industries: industryNav(counts) }
+}
+
 export const getCachedIndustryView = async (slug: string): Promise<IndustryView | null> => {
   if (!SLUG_RE.test(slug)) return null
   return unstable_cache(
-    async (): Promise<IndustryView | null> => {
-      const counts = await fetchPublishedTaxonomyCounts()
-      const taxon = taxaOf(counts, "industry", "Uncategorized").find((t) => t.slug === slug)
-      if (!taxon) return null
-      const rows = await fetchPublishedRowsByTaxonomy("industry", taxon.values, taxon.includeNull)
-      const detail = buildIndustryDetail(rows, slug)
-      if (!detail) throw new Error(`Industry view for ${slug} found no rows for a counted industry`)
-      return { detail, industries: industryNav(counts) }
-    },
+    () => buildIndustryView(slug),
     ["industry-view-v2", slug],
     {
       revalidate: DETAIL_REVALIDATE_SECONDS,
@@ -101,18 +105,22 @@ export const getCachedIndustryView = async (slug: string): Promise<IndustryView 
 
 export type CountryView = { detail: CountryDetail }
 
+/** The uncached body of getCachedCountryView, also read by scripts/check-page-fingerprints.mjs. */
+export async function buildCountryView(slug: string): Promise<CountryView | null> {
+  if (!SLUG_RE.test(slug)) return null
+  const counts = await fetchPublishedTaxonomyCounts()
+  const taxon = taxaOf(counts, "country", null).find((t) => t.slug === slug)
+  if (!taxon) return null
+  const rows = await fetchPublishedRowsByTaxonomy("country", taxon.values, false)
+  const detail = buildCountryDetail(rows, slug)
+  if (!detail) throw new Error(`Country view for ${slug} found no rows for a counted country`)
+  return { detail }
+}
+
 export const getCachedCountryView = async (slug: string): Promise<CountryView | null> => {
   if (!SLUG_RE.test(slug)) return null
   return unstable_cache(
-    async (): Promise<CountryView | null> => {
-      const counts = await fetchPublishedTaxonomyCounts()
-      const taxon = taxaOf(counts, "country", null).find((t) => t.slug === slug)
-      if (!taxon) return null
-      const rows = await fetchPublishedRowsByTaxonomy("country", taxon.values, false)
-      const detail = buildCountryDetail(rows, slug)
-      if (!detail) throw new Error(`Country view for ${slug} found no rows for a counted country`)
-      return { detail }
-    },
+    () => buildCountryView(slug),
     ["country-view-v1", slug],
     {
       revalidate: DETAIL_REVALIDATE_SECONDS,
@@ -126,21 +134,26 @@ export type SectorView = {
   industries: IndustryNavItem[]
 }
 
+/** The uncached body of getCachedSectorView, also read by scripts/check-page-fingerprints.mjs. */
+export async function buildSectorView(slug: string): Promise<SectorView | null> {
+  const sector = SECTORS.find((item) => item.slug === slug)
+  if (!sector) return null
+  const counts = await fetchPublishedTaxonomyCounts()
+  const members = new Set(sector.industries)
+  const memberCounts = counts.filter((c) => members.has(c.industry?.trim() ?? ""))
+  if (memberCounts.length === 0) return null
+  const values = Array.from(new Set(memberCounts.map((c) => c.industry as string)))
+  const rows = await fetchPublishedRowsByTaxonomy("industry", values, false)
+  const detail = buildSectorDetail(sector, rows)
+  if (!detail) throw new Error(`Sector view for ${slug} found no rows for counted industries`)
+  return { detail, industries: industryNav(counts) }
+}
+
 export const getCachedSectorView = async (slug: string): Promise<SectorView | null> => {
   const sector = SECTORS.find((item) => item.slug === slug)
   if (!sector) return null
   return unstable_cache(
-    async (): Promise<SectorView | null> => {
-      const counts = await fetchPublishedTaxonomyCounts()
-      const members = new Set(sector.industries)
-      const memberCounts = counts.filter((c) => members.has(c.industry?.trim() ?? ""))
-      if (memberCounts.length === 0) return null
-      const values = Array.from(new Set(memberCounts.map((c) => c.industry as string)))
-      const rows = await fetchPublishedRowsByTaxonomy("industry", values, false)
-      const detail = buildSectorDetail(sector, rows)
-      if (!detail) throw new Error(`Sector view for ${slug} found no rows for counted industries`)
-      return { detail, industries: industryNav(counts) }
-    },
+    () => buildSectorView(slug),
     ["sector-view-v2", slug],
     {
       revalidate: DETAIL_REVALIDATE_SECONDS,

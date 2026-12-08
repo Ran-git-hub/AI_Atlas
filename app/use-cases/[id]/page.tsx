@@ -4,6 +4,7 @@ import { cache } from "react"
 import { getCachedUseCaseView } from "@/lib/data"
 import { useCaseDisplayName } from "@/lib/types"
 import { pageMetadata } from "@/lib/page-metadata"
+import { viewFingerprint } from "@/lib/view-fingerprint"
 import { UseCaseDetail } from "./use-case-detail"
 
 type UseCaseDetailPageProps = {
@@ -56,14 +57,17 @@ export async function generateMetadata({
   // so every use case page reports itself as a duplicate of the homepage and
   // shares as a generic "AI Atlas" card. The image comes from this route's
   // opengraph-image.tsx unless the record carries its own.
-  return pageMetadata({
-    title,
-    description,
-    path: `/use-cases/${encodeURIComponent(row.id)}`,
-    image: row.image_url,
-    type: "article",
-    publishedTime: row.created_at ?? undefined,
-  })
+  return {
+    ...pageMetadata({
+      title,
+      description,
+      path: `/use-cases/${encodeURIComponent(row.id)}`,
+      image: row.image_url,
+      type: "article",
+      publishedTime: row.created_at ?? undefined,
+    }),
+    other: { "atlas-view": viewFingerprint(view) },
+  }
 }
 
 export default async function UseCaseDetailPage({ params }: UseCaseDetailPageProps) {

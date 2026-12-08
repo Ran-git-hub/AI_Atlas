@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { getPublishedUseCaseCardsByIds } from "@/lib/data"
+import { getCachedBlogPostCards } from "@/lib/data"
 import { getAdjacentBlogPosts, getBlogPostBySlug } from "@/lib/data-blog"
 import { isWeeklyBlogPost, type BlogArticleContent } from "@/lib/types-blog"
 import { WeeklyReportContentRenderer } from "@/components/weekly-report/weekly-report-content"
@@ -54,7 +54,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   const [{ prev, next }, relatedUseCases] = await Promise.all([
     getAdjacentBlogPosts(post),
     !isWeekly && post.relatedCaseIds.length > 0
-      ? getPublishedUseCaseCardsByIds(post.relatedCaseIds)
+      ? getCachedBlogPostCards(post.slug, post.relatedCaseIds)
       : Promise.resolve([]),
   ])
   const postUrl = absoluteUrl(`/blog/${encodeURIComponent(post.slug)}`)

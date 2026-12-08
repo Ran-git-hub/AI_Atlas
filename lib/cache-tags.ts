@@ -40,6 +40,11 @@ export function useCaseTag(id: string): string {
   return `uc:${id}`
 }
 
+/** The per-post tag: purging it refreshes one blog post's related-case list. */
+export function blogPostTag(slug: string): string {
+  return `blog-post:${slug}`
+}
+
 /** The per-hub tags: purging one refreshes that hub page only. */
 export function industryTag(slug: string): string {
   return `industry:${slug}`

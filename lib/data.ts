@@ -1,5 +1,5 @@
 import { cache } from "react"
-import { CACHE_TAGS, DETAIL_REVALIDATE_SECONDS, useCaseTag } from "@/lib/cache-tags"
+import { CACHE_TAGS, DETAIL_REVALIDATE_SECONDS, blogPostTag, useCaseTag } from "@/lib/cache-tags"
 import { relatedUseCasesFor } from "@/lib/related-use-cases"
 import { unstable_cache } from "next/cache"
 import type { SupabaseClient } from "@supabase/supabase-js"
@@ -956,7 +956,8 @@ export async function getPublishedUseCaseCardsByIds(
     .in("id", uniqueIds)
     .eq("status", "published")
 
-  if (error || !data || data.length === 0) return []
+  if (error) throw new Error(`Related use cases query failed: ${error.message}`)
+  if (!data || data.length === 0) return []
 
   const str = (v: unknown) => (v == null ? "" : String(v).trim())
   const rows = data as Array<Record<string, unknown>>
@@ -966,11 +967,14 @@ export async function getPublishedUseCaseCardsByIds(
 
   const companyNameById = new Map<string, string>()
   if (companyIds.length > 0) {
-    const { data: companies } = await supabase
+    const { data: companies, error: companiesError } = await supabase
       .from("AI_Atlas_Companies")
       .select("id,name")
       .in("id", companyIds)
       .eq("status", "published")
+    if (companiesError) {
+      throw new Error(`Related companies query failed: ${companiesError.message}`)
+    }
     for (const c of (companies ?? []) as Array<Record<string, unknown>>) {
       const cid = str(c.id)
       const cname = str(c.name)
@@ -993,6 +997,27 @@ export async function getPublishedUseCaseCardsByIds(
     })
   }
 
+  return uniqueIds
+    .map((id) => cardById.get(id))
+    .filter((card): card is RelatedUseCaseCard => Boolean(card))
+}
+
+// 1 day like the blog caches the page already reads; 15 days here would buy nothing until the DB purge switch.
+export async function getCachedBlogPostCards(
+  slug: string,
+  ids: string[]
+): Promise<RelatedUseCaseCard[]> {
+  const uniqueIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)))
+  const sortedIds = [...uniqueIds].sort()
+  const cards = await unstable_cache(
+    () => getPublishedUseCaseCardsByIds(sortedIds),
+    ["blog-post-cards-v1", slug, ...sortedIds],
+    {
+      revalidate: 86400,
+      tags: [blogPostTag(slug), CACHE_TAGS.useCases, CACHE_TAGS.companies],
+    },
+  )()
+  const cardById = new Map(cards.map((card) => [card.id, card]))
   return uniqueIds
     .map((id) => cardById.get(id))
     .filter((card): card is RelatedUseCaseCard => Boolean(card))

@@ -1,7 +1,7 @@
 import { revalidateTag } from "next/cache"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { CACHE_TAG_LIFE } from "@/lib/cache-tags"
-import { expandEvents, type CacheEvent } from "@/lib/cache-events"
+import { expandEvents, mergeEventTags, type CacheEvent } from "@/lib/cache-events"
 import { getUseCasesCatalogRows } from "@/lib/data"
 import type { RelatedIndexRow } from "@/lib/related-index"
 import { createServiceRoleClient } from "@/lib/supabase/service-role"
@@ -53,7 +53,7 @@ export async function processCacheEvents(): Promise<ProcessCacheEventsResult> {
     ),
   ])
 
-  const { tags, indexUpserts, indexDeletes } = expandEvents({
+  const expansion = expandEvents({
     events,
     catalogRows,
     previousIndex,
@@ -61,6 +61,11 @@ export async function processCacheEvents(): Promise<ProcessCacheEventsResult> {
       .map((p) => ({ slug: p.slug, relatedCaseIds: (p.related_case_ids ?? []).map(String) }))
       .filter((p) => p.relatedCaseIds.length > 0),
   })
+  const { indexUpserts, indexDeletes } = expansion
+  const tags = mergeEventTags(expansion.tags, events)
+
+  const saved = await supabase.rpc("cache_purge_save_event_tags", { event_ids: events.map((e) => e.id), new_tags: tags })
+  if (saved.error) throw new Error(`save tags failed: ${saved.error.message}`)
 
   for (let i = 0; i < indexUpserts.length; i += BATCH_SIZE) {
     const { error } = await supabase

@@ -28,8 +28,8 @@ export type CompanyEventRow = {
 }
 
 export type CacheEvent =
-  | { id: number; tbl: "use_cases"; row_id: string; old: UseCaseEventRow | null; new: UseCaseEventRow | null }
-  | { id: number; tbl: "companies"; row_id: string; old: CompanyEventRow | null; new: CompanyEventRow | null }
+  | { id: number; tbl: "use_cases"; row_id: string; old: UseCaseEventRow | null; new: UseCaseEventRow | null; tags: string[] }
+  | { id: number; tbl: "companies"; row_id: string; old: CompanyEventRow | null; new: CompanyEventRow | null; tags: string[] }
 
 export type ExpansionInput = {
   events: CacheEvent[]
@@ -82,6 +82,12 @@ function addTaxonomyTags(
 
 function sameList(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i])
+}
+
+export function mergeEventTags(expanded: string[], events: { tags?: string[] }[]): string[] {
+  const all = new Set(expanded)
+  for (const event of events) for (const tag of event.tags ?? []) all.add(tag)
+  return [...all].sort()
 }
 
 export function expandEvents(input: ExpansionInput): ExpansionResult {

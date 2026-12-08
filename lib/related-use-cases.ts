@@ -78,6 +78,37 @@ function prepareUseCase(row: UseCaseCatalogRow): PreparedUseCase {
   }
 }
 
+function attributeScore(base: PreparedUseCase, candidate: PreparedUseCase): number {
+  let score = 0
+  if (base.company && candidate.company && base.company === candidate.company) score += 10
+  if (base.industry && candidate.industry && base.industry === candidate.industry) score += 7
+  if (base.country && candidate.country && base.country === candidate.country) score += 4
+  if (base.city && candidate.city && base.city === candidate.city) score += 3
+  return score
+}
+
+function reasonsFor(
+  base: PreparedUseCase,
+  candidate: PreparedUseCase,
+  sharedTerms: number,
+): string[] {
+  const reasons: string[] = []
+  if (base.company && candidate.company && base.company === candidate.company) {
+    reasons.push("Same company")
+  }
+  if (base.industry && candidate.industry && base.industry === candidate.industry) {
+    reasons.push("Same industry")
+  }
+  if (base.country && candidate.country && base.country === candidate.country) {
+    reasons.push("Same country")
+  }
+  if (base.city && candidate.city && base.city === candidate.city) {
+    reasons.push("Same city")
+  }
+  if (sharedTerms > 0 && reasons.length < 2) reasons.push(`${sharedTerms} shared terms`)
+  return reasons
+}
+
 function rankRelated(
   base: PreparedUseCase,
   candidates: PreparedUseCase[],
@@ -88,36 +119,15 @@ function rankRelated(
   for (const candidate of candidates) {
     if (candidate.row.id === base.row.id) continue
 
-    let score = 0
-    const reasons: string[] = []
-
-    if (base.company && candidate.company && base.company === candidate.company) {
-      score += 10
-      reasons.push("Same company")
-    }
-    if (base.industry && candidate.industry && base.industry === candidate.industry) {
-      score += 7
-      reasons.push("Same industry")
-    }
-    if (base.country && candidate.country && base.country === candidate.country) {
-      score += 4
-      reasons.push("Same country")
-    }
-    if (base.city && candidate.city && base.city === candidate.city) {
-      score += 3
-      reasons.push("Same city")
-    }
-
     let sharedTerms = 0
     for (const token of candidate.tokens) {
       if (base.tokens.has(token)) sharedTerms += 1
     }
-    if (sharedTerms > 0) {
-      score += Math.min(sharedTerms, 8)
-      if (reasons.length < 2) reasons.push(`${sharedTerms} shared terms`)
-    }
+    const score = attributeScore(base, candidate) + Math.min(sharedTerms, 8)
 
-    if (score > 0) scored.push({ item: candidate, reasons, score })
+    if (score > 0) {
+      scored.push({ item: candidate, reasons: reasonsFor(base, candidate, sharedTerms), score })
+    }
   }
 
   return scored
@@ -135,8 +145,68 @@ export function buildRelatedIndex(
 ): Map<string, RelatedUseCase[]> {
   const prepared = rows.map(prepareUseCase)
   const index = new Map<string, RelatedUseCase[]>()
+  if (limit <= 0) {
+    for (const base of prepared) index.set(base.row.id, [])
+    return index
+  }
+
+  const postings = new Map<string, number[]>()
+  prepared.forEach((entry, position) => {
+    for (const token of entry.tokens) {
+      const list = postings.get(token)
+      if (list) list.push(position)
+      else postings.set(token, [position])
+    }
+  })
+
+  const counts = new Uint16Array(prepared.length)
+  const touched: number[] = []
+
   for (const base of prepared) {
-    index.set(base.row.id, rankRelated(base, prepared, limit))
+    for (const token of base.tokens) {
+      const list = postings.get(token)
+      if (!list) continue
+      for (const position of list) {
+        if (counts[position] === 0) touched.push(position)
+        counts[position] += 1
+      }
+    }
+
+    const topPositions: number[] = []
+    const topScores: number[] = []
+    for (let position = 0; position < prepared.length; position += 1) {
+      const candidate = prepared[position]
+      if (candidate.row.id === base.row.id) continue
+      const score = attributeScore(base, candidate) + Math.min(counts[position], 8)
+      if (score <= 0) continue
+
+      let slot = topPositions.length
+      while (slot > 0) {
+        const prevScore = topScores[slot - 1]
+        if (prevScore > score) break
+        if (prevScore === score && prepared[topPositions[slot - 1]].time >= candidate.time) break
+        slot -= 1
+      }
+      if (slot >= limit) continue
+      topPositions.splice(slot, 0, position)
+      topScores.splice(slot, 0, score)
+      if (topPositions.length > limit) {
+        topPositions.pop()
+        topScores.pop()
+      }
+    }
+
+    index.set(
+      base.row.id,
+      topPositions.map((position, rank) => ({
+        row: prepared[position].row,
+        reasons: reasonsFor(base, prepared[position], counts[position]),
+        score: topScores[rank],
+      })),
+    )
+
+    for (const position of touched) counts[position] = 0
+    touched.length = 0
   }
   return index
 }

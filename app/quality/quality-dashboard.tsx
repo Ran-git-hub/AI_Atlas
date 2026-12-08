@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import {
   AlertTriangle,
   Building2,
@@ -440,16 +440,22 @@ function TableQualitySection({
   )
 }
 
-export function QualityDashboard({ latestDataUpdateCet }: { latestDataUpdateCet: string }) {
-  const [data, setData] = useState<QualityResponse | null>(null)
-  const [loading, setLoading] = useState(true)
+export function QualityDashboard({
+  latestDataUpdateCet,
+  initialData,
+}: {
+  latestDataUpdateCet: string
+  initialData: QualityResponse
+}) {
+  const [data, setData] = useState<QualityResponse | null>(initialData)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dimension, setDimension] = useState<Dimension | "All">("All")
   const [severity, setSeverity] = useState<Severity | "All">("All")
   const [showOnlyIssues, setShowOnlyIssues] = useState(true)
 
   const loadData = useCallback(() => {
-    return fetch("/api/quality", { cache: "no-store" })
+    return fetch("/api/quality")
       .then(async (response) => {
         if (!response.ok) throw new Error(`Quality API returned ${response.status}`)
         setData(await response.json())
@@ -466,10 +472,6 @@ export function QualityDashboard({ latestDataUpdateCet }: { latestDataUpdateCet:
     setLoading(true)
     setError(null)
     return loadData()
-  }, [loadData])
-
-  useEffect(() => {
-    loadData()
   }, [loadData])
 
   const filteredRules = useMemo(() => {

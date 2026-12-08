@@ -1,8 +1,9 @@
 import { getCachedLatestAtlasDataUpdateCetDisplay } from "@/lib/data"
+import { getCachedQualityReport } from "@/lib/quality-report"
 import { QualityDashboard } from "./quality-dashboard"
 import { pageMetadata } from "@/lib/page-metadata"
 
-export const dynamic = "force-dynamic"
+export const revalidate = 3600
 
 export const metadata = pageMetadata({
   title: "Data Quality - AI Atlas",
@@ -11,7 +12,10 @@ export const metadata = pageMetadata({
 })
 
 export default async function QualityPage() {
-  const latestDataUpdateCet = await getCachedLatestAtlasDataUpdateCetDisplay()
+  const [latestDataUpdateCet, initialData] = await Promise.all([
+    getCachedLatestAtlasDataUpdateCetDisplay(),
+    getCachedQualityReport(),
+  ])
 
-  return <QualityDashboard latestDataUpdateCet={latestDataUpdateCet} />
+  return <QualityDashboard latestDataUpdateCet={latestDataUpdateCet} initialData={initialData} />
 }

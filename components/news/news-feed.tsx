@@ -3,6 +3,7 @@
 import { ArrowUp, Search, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { UseCaseCatalogRow } from "@/lib/types"
+import type { RelatedCard } from "@/lib/data"
 import type { RelatedUseCase } from "@/lib/related-use-cases"
 import type { NewsItem, NewsTakeRender } from "@/lib/types-news"
 import { Input } from "@/components/ui/input"
@@ -88,16 +89,22 @@ export function NewsFeed({
   const loadUseCaseDetail = async (id: string): Promise<boolean> => {
     const request = ++detailRequestRef.current
     try {
-      const response = await fetch(`/api/use-cases/${encodeURIComponent(id)}?related=1`)
+      const [response, relatedResponse] = await Promise.all([
+        fetch(`/api/use-cases/${encodeURIComponent(id)}`),
+        fetch(`/api/use-cases/${encodeURIComponent(id)}/related`),
+      ])
       if (request !== detailRequestRef.current) return false
       if (!response.ok) {
         console.error("[news] use case fetch", response.status, id)
         return false
       }
-      const payload = (await response.json()) as { row: UseCaseCatalogRow; related: RelatedUseCase[] }
+      const row = (await response.json()) as UseCaseCatalogRow
+      const related = relatedResponse.ok
+        ? ((await relatedResponse.json()) as { related: RelatedCard[] }).related
+        : []
       if (request !== detailRequestRef.current) return false
-      setActiveDetail(payload.row)
-      setActiveRelated(payload.related ?? [])
+      setActiveDetail(row)
+      setActiveRelated(related.map((card) => ({ row: card, reasons: [], score: 0 })))
       return true
     } catch (error) {
       console.error("[news] use case fetch", error)

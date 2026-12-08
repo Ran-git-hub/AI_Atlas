@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getNewsSourceHostnames } from "@/lib/data-news"
+import { BodyTooLargeError, readBodyCapped, resolvesToPublicAddresses } from "@/lib/safe-fetch"
 
 export const dynamic = "force-dynamic"
 
@@ -23,6 +24,11 @@ const RASTER_IMAGE_TYPES = new Set([
 
 const MAX_REDIRECTS = 4
 
+// A miss that will not change soon is cached at the CDN so it stops re-running
+// this function; a timeout or network error is retried sooner.
+const DEFINITE_MISS_CACHE = "public, s-maxage=21600"
+const TRANSIENT_MISS_CACHE = "public, s-maxage=600"
+
 /**
  * Image URLs come from third-party markup and live on CDNs the news allowlist
  * does not name (x.com's images are on pbs.twimg.com, for one), so they cannot
@@ -44,7 +50,9 @@ function isPublicWebUrl(url: URL): boolean {
  * fetch follows redirects on its own by default, which let any allowed page -
  * or any open redirect on an allowed host - send this server's request
  * anywhere. Redirects are followed by hand instead, and every hop has to pass
- * `allowHop` before it is requested.
+ * `allowHop` before it is requested. Each hop's hostname must also resolve
+ * only to public addresses, so a public name pointing at an internal address
+ * is refused.
  */
 async function fetchCheckingRedirects(
   start: URL,
@@ -53,6 +61,7 @@ async function fetchCheckingRedirects(
 ): Promise<Response | null> {
   let url = start
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (!(await resolvesToPublicAddresses(url.hostname))) return null
     const response = await fetch(url.toString(), { ...init, redirect: "manual" })
     const location = response.headers.get("location")
     if (response.status < 300 || response.status >= 400 || !location) return response
@@ -135,10 +144,17 @@ async function discoverImageUrl(
   // but still serve the full page with og:image meta tags.
   if (!response || response.status < 200) return null
 
-  const html = await response.text()
+  // The meta tag is in <head>, so the first 2 MB is enough.
+  const html = new TextDecoder().decode(
+    await readBodyCapped(response, undefined, { truncate: true }),
+  )
   const match = IMAGE_META_RE.exec(html)
   const rawImage = match?.[1] ?? match?.[2] ?? match?.[3] ?? ""
   return normalizeImageUrl(rawImage, pageUrl.toString())
+}
+
+function definiteImageMiss(): Response {
+  return new Response(null, { status: 404, headers: { "Cache-Control": DEFINITE_MISS_CACHE } })
 }
 
 export async function GET(request: NextRequest) {
@@ -163,7 +179,10 @@ export async function GET(request: NextRequest) {
   // anyone use the server to fetch and relay arbitrary URLs.
   const allowedHostnames = await getNewsSourceHostnames()
   if (!allowedHostnames.includes(normalizeHostname(pageUrl.hostname))) {
-    return NextResponse.json({ imageUrl: null }, { status: 403 })
+    return NextResponse.json(
+      { imageUrl: null },
+      { status: 403, headers: { "Cache-Control": DEFINITE_MISS_CACHE } },
+    )
   }
 
   const controller = new AbortController()
@@ -171,11 +190,16 @@ export async function GET(request: NextRequest) {
 
   try {
     const imageUrl = await discoverImageUrl(pageUrl, allowedHostnames, controller.signal)
-    if (!imageUrl) return NextResponse.json({ imageUrl: null })
+    if (!imageUrl) {
+      return NextResponse.json(
+        { imageUrl: null },
+        { headers: { "Cache-Control": DEFINITE_MISS_CACHE } },
+      )
+    }
 
     if (request.nextUrl.searchParams.get("mode") === "image") {
       const imageTarget = new URL(imageUrl)
-      if (!isPublicWebUrl(imageTarget)) return new Response(null, { status: 404 })
+      if (!isPublicWebUrl(imageTarget)) return definiteImageMiss()
 
       const imageResponse = await fetchCheckingRedirects(
         imageTarget,
@@ -196,10 +220,18 @@ export async function GET(request: NextRequest) {
         .trim()
         .toLowerCase()
       if (!imageResponse || !imageResponse.ok || !RASTER_IMAGE_TYPES.has(contentType)) {
-        return new Response(null, { status: 404 })
+        return definiteImageMiss()
       }
 
-      return new Response(await imageResponse.arrayBuffer(), {
+      let imageBytes: Uint8Array
+      try {
+        imageBytes = await readBodyCapped(imageResponse)
+      } catch (error) {
+        if (error instanceof BodyTooLargeError) return definiteImageMiss()
+        throw error
+      }
+
+      return new Response(imageBytes as BodyInit, {
         headers: {
           "Cache-Control": "public, max-age=43200, stale-while-revalidate=86400",
           "Content-Type": contentType,
@@ -224,7 +256,10 @@ export async function GET(request: NextRequest) {
       },
     )
   } catch {
-    return NextResponse.json({ imageUrl: null })
+    return NextResponse.json(
+      { imageUrl: null },
+      { headers: { "Cache-Control": TRANSIENT_MISS_CACHE } },
+    )
   } finally {
     clearTimeout(timeout)
   }

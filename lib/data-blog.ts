@@ -209,10 +209,7 @@ async function fetchBlogListItems(
     .select(LIST_SELECT)
     .order("published_at", { ascending: false })
 
-  if (error) {
-    console.error("[blog] getBlogPosts", error.message)
-    return []
-  }
+  if (error) throw new Error(`[blog] getBlogPosts: ${error.message}`)
   return (data as BlogRow[] | null)?.map(mapListRow) ?? []
 }
 
@@ -227,14 +224,9 @@ const getCachedBlogListItems = unstable_cache(
 )
 
 export async function getBlogPosts(): Promise<BlogPostListItem[]> {
-  let remote: BlogPostListItem[] = []
-  try {
-    remote = createServiceRoleClient()
-      ? await getCachedBlogListItems()
-      : await fetchBlogListItems(await createClient())
-  } catch (e) {
-    console.error("[blog] getBlogPosts", e)
-  }
+  const remote = createServiceRoleClient()
+    ? await getCachedBlogListItems()
+    : await fetchBlogListItems(await createClient())
 
   let merged = [...remote].sort((a, b) => blogListSortKeyMs(b) - blogListSortKeyMs(a))
 
@@ -255,10 +247,7 @@ async function fetchBlogRelatedItems(
     .select(RELATED_SELECT)
     .order("published_at", { ascending: false })
 
-  if (error) {
-    console.error("[blog] getBlogPostsWithRelatedCaseIds", error.message)
-    return []
-  }
+  if (error) throw new Error(`[blog] getBlogPostsWithRelatedCaseIds: ${error.message}`)
   return (data as BlogRow[] | null)?.map(mapRelatedRow) ?? []
 }
 
@@ -273,24 +262,16 @@ const getCachedBlogRelatedItems = unstable_cache(
 )
 
 export async function getBlogPostsWithRelatedCaseIds(): Promise<BlogPostRelatedItem[]> {
-  let remote: BlogPostRelatedItem[] = []
-  try {
-    remote = createServiceRoleClient()
-      ? await getCachedBlogRelatedItems()
-      : await fetchBlogRelatedItems(await createClient())
-  } catch (e) {
-    console.error("[blog] getBlogPostsWithRelatedCaseIds", e)
-  }
+  const remote = createServiceRoleClient()
+    ? await getCachedBlogRelatedItems()
+    : await fetchBlogRelatedItems(await createClient())
 
   return [...remote].sort((a, b) => blogListSortKeyMs(b) - blogListSortKeyMs(a))
 }
 
 async function fetchBlogRowBySlug(supabase: SupabaseClient, slugNorm: string): Promise<BlogRow | null> {
   const { data, error } = await supabase.from(TABLE).select("*").eq("slug", slugNorm).maybeSingle()
-  if (error) {
-    console.error("[blog] getBlogPostBySlug", error.message)
-    return null
-  }
+  if (error) throw new Error(`[blog] getBlogPostBySlug: ${error.message}`)
   return (data as BlogRow | null) ?? null
 }
 
@@ -307,15 +288,10 @@ const getCachedBlogRowBySlug = unstable_cache(
 
 async function loadBlogPostBySlug(slug: string): Promise<BlogPost | null> {
   const slugNorm = normalizeBlogSlugParam(slug)
-  let post: BlogPost | null = null
-  try {
-    const row = createServiceRoleClient()
-      ? await getCachedBlogRowBySlug(slugNorm)
-      : await fetchBlogRowBySlug(await createClient(), slugNorm)
-    if (row) post = mapFullRow(row)
-  } catch (e) {
-    console.error("[blog] getBlogPostBySlug", e)
-  }
+  const row = createServiceRoleClient()
+    ? await getCachedBlogRowBySlug(slugNorm)
+    : await fetchBlogRowBySlug(await createClient(), slugNorm)
+  let post: BlogPost | null = row ? mapFullRow(row) : null
 
   if (!post && allowStubWeeklyWhenMissing()) {
     post = buildStubWeeklyBlogPost(slugNorm)

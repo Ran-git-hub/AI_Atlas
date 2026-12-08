@@ -1,7 +1,6 @@
 import { CACHE_TAGS } from "@/lib/cache-tags"
 import { unstable_cache } from "next/cache"
-import { cache } from "react"
-import { getCachedUseCasesCatalogRows, getUseCasesCatalogRows } from "@/lib/data"
+import { getUseCasesCatalogRows } from "@/lib/data"
 import { slugifyTaxonomyValue } from "@/lib/data-industries"
 import type { UseCaseCatalogRow } from "@/lib/types"
 
@@ -179,11 +178,11 @@ export async function getCountrySummaries(): Promise<CountrySummary[]> {
 export const getCachedCountrySummaries = unstable_cache(
   async () => getCountrySummaries(),
   ["countries-summaries-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.useCases] },
+  { revalidate: 86400, tags: [CACHE_TAGS.useCases, CACHE_TAGS.catalog] },
 )
 
-async function loadCountryDetail(slug: string): Promise<CountryDetail | null> {
-  const rows = await getCachedUseCasesCatalogRows()
+/** The country hub for `slug` built from that country's published rows, or null when `rows` has none. */
+export function buildCountryDetail(rows: UseCaseCatalogRow[], slug: string): CountryDetail | null {
   const bucket = buildCountryBuckets(rows).find((item) => item.slug === slug)
 
   if (!bucket) return null
@@ -208,6 +207,3 @@ async function loadCountryDetail(slug: string): Promise<CountryDetail | null> {
     relatedIndustries,
   }
 }
-
-/** generateMetadata and the page both call this in one request; cache() makes it one computation. */
-export const getCountryDetail = cache(loadCountryDetail)

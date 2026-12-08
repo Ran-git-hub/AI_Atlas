@@ -1,7 +1,5 @@
 import { CACHE_TAGS } from "@/lib/cache-tags"
 import { unstable_cache } from "next/cache"
-import { cache } from "react"
-import { getBlogPostsWithRelatedCaseIds } from "@/lib/data-blog"
 import gicsWhitelist from "@/data/gics-industries.json"
 import {
   DEFAULT_SECTOR_ACCENT,
@@ -10,7 +8,7 @@ import {
   getSectorSearchName,
   type IndustryMetadata,
 } from "@/lib/industry-metadata"
-import { getCachedUseCasesCatalogRows, getUseCasesCatalogRows } from "@/lib/data"
+import { getUseCasesCatalogRows } from "@/lib/data"
 import type { BlogPostRelatedItem } from "@/lib/types-blog"
 import type { UseCaseCatalogRow } from "@/lib/types"
 
@@ -241,14 +239,14 @@ export async function getIndustrySummaries(): Promise<IndustrySummary[]> {
 export const getCachedIndustrySummaries = unstable_cache(
   async () => getIndustrySummaries(),
   ["industries-summaries-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.useCases] },
+  { revalidate: 86400, tags: [CACHE_TAGS.useCases, CACHE_TAGS.catalog] },
 )
 
-async function loadIndustryDetail(slug: string): Promise<IndustryDetail | null> {
-  const [rows, reports] = await Promise.all([
-    getCachedUseCasesCatalogRows(),
-    getBlogPostsWithRelatedCaseIds(),
-  ])
+/** The industry hub for `slug` built from that industry's published rows, or null when `rows` has none. */
+export function buildIndustryDetail(
+  rows: UseCaseCatalogRow[],
+  slug: string,
+): Omit<IndustryDetail, "relatedReports"> | null {
   const bucket = buildIndustryBuckets(rows).find((item) => item.slug === slug)
 
   if (!bucket) return null
@@ -257,13 +255,6 @@ async function loadIndustryDetail(slug: string): Promise<IndustryDetail | null> 
   const recentUseCases = sortRecentRows(bucket.rows).slice(0, 8)
   const topCompanies = countBy(bucket.rows.map(rowCompanyName)).slice(0, 8)
   const relatedCountries = countBy(bucket.rows.map((row) => cleanValue(row.country))).slice(0, 8)
-  const useCaseIds = new Set(bucket.rows.map((row) => String(row.id)).filter(Boolean))
-  const relatedReports = findRelatedReports({
-    reports,
-    industryName: bucket.name,
-    industrySlug: bucket.slug,
-    useCaseIds,
-  })
 
   return {
     ...summary,
@@ -279,12 +270,20 @@ async function loadIndustryDetail(slug: string): Promise<IndustryDetail | null> 
     allUseCases: bucket.rows,
     topCompanies,
     relatedCountries,
-    relatedReports,
   }
 }
 
-/** generateMetadata and the page both call this in one request; cache() makes it one computation. */
-export const getIndustryDetail = cache(loadIndustryDetail)
+export function getIndustryRelatedReports(
+  detail: Omit<IndustryDetail, "relatedReports">,
+  reports: BlogPostRelatedItem[],
+): BlogPostRelatedItem[] {
+  return findRelatedReports({
+    reports,
+    industryName: detail.name,
+    industrySlug: detail.slug,
+    useCaseIds: new Set(detail.allUseCases.map((row) => String(row.id)).filter(Boolean)),
+  })
+}
 
 export type Sector = {
   name: string
@@ -323,12 +322,10 @@ export type SectorDetail = {
   allUseCases: UseCaseCatalogRow[]
 }
 
-async function loadSectorDetail(slug: string): Promise<SectorDetail | null> {
-  const sector = SECTORS.find((item) => item.slug === slug)
-  if (!sector) return null
-
+/** The sector hub built from the published rows of the sector's industries, or null when there are none. */
+export function buildSectorDetail(sector: Sector, allRows: UseCaseCatalogRow[]): SectorDetail | null {
   const members = new Set(sector.industries)
-  const rows = (await getCachedUseCasesCatalogRows()).filter((row) => members.has(cleanValue(row.industry)))
+  const rows = allRows.filter((row) => members.has(cleanValue(row.industry)))
   if (rows.length === 0) return null
 
   const companies = rows.map(rowCompanyName)
@@ -366,7 +363,7 @@ async function loadSectorDetail(slug: string): Promise<SectorDetail | null> {
   }
 }
 
-export const getSectorDetail = cache(loadSectorDetail)
+export type IndustryNavItem = Pick<IndustrySummary, "name" | "slug" | "useCaseCount">
 
 export type SectorGroup = {
   name: string
@@ -376,8 +373,8 @@ export type SectorGroup = {
   industries: { name: string; slug: string; useCaseCount: number }[]
 }
 
-export function groupIndustriesBySector(industries: IndustrySummary[]): SectorGroup[] {
-  const toGroup = (name: string, accent: string, members: IndustrySummary[], slug?: string): SectorGroup => ({
+export function groupIndustriesBySector(industries: IndustryNavItem[]): SectorGroup[] {
+  const toGroup = (name: string, accent: string, members: IndustryNavItem[], slug?: string): SectorGroup => ({
     name,
     slug,
     accent,

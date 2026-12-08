@@ -1,5 +1,6 @@
 import { cache } from "react"
-import { CACHE_TAGS } from "@/lib/cache-tags"
+import { CACHE_TAGS, DETAIL_REVALIDATE_SECONDS, blogPostTag, useCaseTag } from "@/lib/cache-tags"
+import { relatedUseCasesFor } from "@/lib/related-use-cases"
 import { unstable_cache } from "next/cache"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/server"
@@ -220,7 +221,7 @@ export async function getCompaniesWithCoords(): Promise<CompanyWithCoords[]> {
 export const getCachedCompaniesWithCoords = unstable_cache(
   async () => getCompaniesWithCoords(),
   ["companies-with-coords-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.companies] },
+  { revalidate: 86400, tags: [CACHE_TAGS.companies, CACHE_TAGS.catalog] },
 )
 
 export async function getCompanyById(id: string): Promise<Company | null> {
@@ -581,7 +582,7 @@ const getCachedCompanyNameRows = unstable_cache(
     return fetchAllCompanies(supabase)
   },
   ["company-name-rows-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.companies] },
+  { revalidate: 86400, tags: [CACHE_TAGS.companies, CACHE_TAGS.catalog] },
 )
 
 // is_trending, source_name, confidence_score and published_at are deliberately
@@ -635,13 +636,13 @@ export const getCachedUseCasesWithCoords = unstable_cache(
   // would keep serving the old, larger payload after the deploy.
   async () => getUseCasesWithCoords({ publishedOnly: true }),
   ["use-cases-with-coords-v3"],
-  { revalidate: 86400, tags: [CACHE_TAGS.useCases] },
+  { revalidate: 86400, tags: [CACHE_TAGS.useCases, CACHE_TAGS.catalog] },
 )
 
 export const getCachedUseCasesCatalogRows = unstable_cache(
   async () => getUseCasesCatalogRows({ publishedOnly: true }),
   ["use-cases-catalog-rows-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.useCases] },
+  { revalidate: 86400, tags: [CACHE_TAGS.useCases, CACHE_TAGS.catalog] },
 )
 
 export type GetUseCasesCatalogRowsOptions = {
@@ -753,50 +754,190 @@ export async function getUseCaseContent(
   return typeof row.content === "string" ? row.content : null
 }
 
-/** Minimal fields for the per-use-case OG image. Deliberately not
-  * getUseCaseCatalogRowById: that pages the whole companies table, which is far
-  * too much work for a route social crawlers hit once per shared URL. */
-export async function getUseCaseOgSummary(id: string): Promise<{
-  title: string
-  companyName: string | null
-  industry: string | null
-  location: string | null
-} | null> {
+/** Exactly what a related-case card renders. */
+export type RelatedCard = Pick<
+  UseCaseCatalogRow,
+  "id" | "title" | "name" | "status" | "company_name" | "industry" | "country" | "created_at" | "updated_at"
+>
+
+export function toRelatedCard(row: UseCaseCatalogRow): RelatedCard {
+  return {
+    id: row.id,
+    title: row.title,
+    name: row.name,
+    status: row.status,
+    company_name: row.company_name,
+    industry: row.industry,
+    country: row.country,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+type EmbeddedCompany = { name?: unknown; status?: unknown } | null
+
+/** The embedded company's trimmed name, or null when it is missing or archived. */
+function embeddedCompanyName(company: unknown): string | null {
+  const c = (Array.isArray(company) ? company[0] : company) as EmbeddedCompany | undefined
+  if (!c || isArchivedStatus(c.status)) return null
+  const name = c.name == null ? "" : String(c.name).trim()
+  return name || null
+}
+
+export type UseCaseView = { row: UseCaseCatalogRow; related: RelatedCard[] }
+
+/** The uncached body of getCachedUseCaseView, also read by scripts/check-page-fingerprints.mjs. */
+export async function buildUseCaseView(id: string): Promise<UseCaseView | null> {
+  if (!UUID_RE.test(id)) return null
   const supabase = createServiceRoleClient() ?? (await createClient())
 
   const { data, error } = await supabase
     .from("AI_Atlas_Use_Cases")
-    .select("title,company_id,industry,city,country")
+    .select("*, company:AI_Atlas_Companies(name,status)")
     .eq("id", id)
-    // Published only: this image is public and cached for a day, and an
-    // unpublished case's title should not reach a share card or a crawler.
-    // An unpublished id gets the generic card, as a missing one does.
     .eq("status", "published")
     .maybeSingle()
+  if (error) {
+    // Thrown, not returned as null: a cached null would be a 15-day 404.
+    console.error("Error fetching use case view:", error)
+    throw new Error(`Use case view query failed: ${error.message}`)
+  }
+  if (!data) return null
 
-  if (error || !data) return null
-  const row = data as Record<string, unknown>
+  const { company, ...rawRow } = data as Record<string, unknown>
+  const companyId = rawRow.company_id
+  const embedded = (Array.isArray(company) ? company[0] : company) as
+    | { name?: unknown; status?: unknown }
+    | null
+    | undefined
+  const companyNameById = buildCompanyNameById(
+    companyId != null && embedded ? [{ id: companyId, name: embedded.name, status: embedded.status }] : [],
+  )
+  const row = rowToUseCaseCatalogRow(rawRow, companyNameById, {
+    includeArchived: false,
+    publishedOnly: true,
+    includeFieldEntries: true,
+  })
+  if (!row) return null
 
-  const str = (v: unknown) => (v == null ? "" : String(v).trim())
-  let companyName: string | null = null
-  const companyId = str(row.company_id)
-  if (companyId) {
-    const { data: company } = await supabase
-      .from("AI_Atlas_Companies")
-      .select("name")
-      .eq("id", companyId)
-      .maybeSingle()
-    companyName = str((company as { name?: unknown } | null)?.name) || null
+  const { data: indexRow, error: indexError } = await supabase
+    .from("AI_Atlas_Related_Index")
+    .select("related_ids")
+    .eq("use_case_id", id)
+    .maybeSingle()
+
+  if (indexError) {
+    console.warn("Related index read failed, scoring against the catalogue:", indexError.message)
   }
 
-  const location = [str(row.city), str(row.country)].filter(Boolean).join(", ")
-  return {
-    title: str(row.title),
-    companyName,
-    industry: str(row.industry) || null,
-    location: location || null,
+  let related: RelatedCard[]
+  if (indexRow && !indexError) {
+    const ids = ((indexRow as { related_ids?: unknown }).related_ids ?? []) as string[]
+    const { data: relatedRows, error: relatedError } = ids.length
+      ? await supabase
+          .from("AI_Atlas_Use_Cases")
+          .select("id,title,status,industry,country,created_at,company_id,company:AI_Atlas_Companies(name,status)")
+          .in("id", ids)
+          .eq("status", "published")
+      : { data: [], error: null }
+    if (relatedError) {
+      throw new Error(`Related cards query failed: ${relatedError.message}`)
+    }
+    const byId = new Map<string, RelatedCard>()
+    for (const r of (relatedRows ?? []) as Record<string, unknown>[]) {
+      const str = (v: unknown) => (v == null ? null : String(v))
+      byId.set(String(r.id), {
+        id: String(r.id),
+        title: str(r.title),
+        name: null,
+        status: str(r.status),
+        company_name: embeddedCompanyName(r.company),
+        industry: str(r.industry),
+        country: str(r.country),
+        created_at: str(r.created_at),
+        updated_at: null,
+      })
+    }
+    related = ids.flatMap((rid) => {
+      const card = byId.get(rid)
+      return card ? [card] : []
+    })
+  } else {
+    // The index is filled after a case is published, so a brand-new case
+    // has no row yet; score it against the live catalogue (uncached, as
+    // this runs inside a cache callback) until the index catches up.
+    const rows = await getUseCasesCatalogRows({ publishedOnly: true })
+    related = relatedUseCasesFor(row, rows).map((item) => toRelatedCard(item.row))
   }
+
+  return { row, related }
 }
+
+/**
+ * Everything a case page reads, in one entry keyed by the case id and tagged
+ * `uc:<id>`, so purging that tag refreshes this page and nothing else. It
+ * reads Supabase directly: unstable_cache inside another unstable_cache's
+ * callback bypasses the cache, so no cached getter may be called in here. The
+ * coarse tags are kept for the transition, while existing purge paths still
+ * use them.
+ */
+export const getCachedUseCaseView = (id: string) =>
+  unstable_cache(
+    () => buildUseCaseView(id),
+    ["use-case-view-v1", id],
+    {
+      revalidate: DETAIL_REVALIDATE_SECONDS,
+      tags: [useCaseTag(id), CACHE_TAGS.useCases, CACHE_TAGS.companies],
+    },
+  )()
+
+/** Minimal fields for the per-use-case OG image, from one query with the
+  * company embedded. Not getUseCaseCatalogRowById: that reads the whole
+  * companies table, far too much for a route crawlers hit once per shared URL.
+  * Keyed and tagged like the case view so the image refreshes with its page. */
+export const getUseCaseOgSummary = (id: string) =>
+  unstable_cache(
+    async (): Promise<{
+      title: string
+      companyName: string | null
+      industry: string | null
+      location: string | null
+    } | null> => {
+      if (!UUID_RE.test(id)) return null
+      const supabase = createServiceRoleClient() ?? (await createClient())
+
+      const { data, error } = await supabase
+        .from("AI_Atlas_Use_Cases")
+        .select("title,industry,city,country,company:AI_Atlas_Companies(name,status)")
+        .eq("id", id)
+        // Published only: this image is public and cached, and an
+        // unpublished case's title should not reach a share card or a crawler.
+        // An unpublished id gets the generic card, as a missing one does.
+        .eq("status", "published")
+        .maybeSingle()
+
+      // Thrown, not returned as null: a cached null would be a 15-day generic card.
+      if (error) throw new Error(`Use case OG query failed: ${error.message}`)
+      if (!data) return null
+      const row = data as Record<string, unknown>
+
+      const str = (v: unknown) => (v == null ? "" : String(v).trim())
+      const location = [str(row.city), str(row.country)].filter(Boolean).join(", ")
+      return {
+        title: str(row.title),
+        companyName: embeddedCompanyName(row.company),
+        industry: str(row.industry) || null,
+        location: location || null,
+      }
+    },
+    ["use-case-og-v1", id],
+    {
+      revalidate: DETAIL_REVALIDATE_SECONDS,
+      tags: [useCaseTag(id), CACHE_TAGS.useCases, CACHE_TAGS.companies],
+    },
+  )()
 
 export interface RelatedUseCaseCard {
   id: string
@@ -820,7 +961,8 @@ export async function getPublishedUseCaseCardsByIds(
     .in("id", uniqueIds)
     .eq("status", "published")
 
-  if (error || !data || data.length === 0) return []
+  if (error) throw new Error(`Related use cases query failed: ${error.message}`)
+  if (!data || data.length === 0) return []
 
   const str = (v: unknown) => (v == null ? "" : String(v).trim())
   const rows = data as Array<Record<string, unknown>>
@@ -830,11 +972,14 @@ export async function getPublishedUseCaseCardsByIds(
 
   const companyNameById = new Map<string, string>()
   if (companyIds.length > 0) {
-    const { data: companies } = await supabase
+    const { data: companies, error: companiesError } = await supabase
       .from("AI_Atlas_Companies")
       .select("id,name")
       .in("id", companyIds)
       .eq("status", "published")
+    if (companiesError) {
+      throw new Error(`Related companies query failed: ${companiesError.message}`)
+    }
     for (const c of (companies ?? []) as Array<Record<string, unknown>>) {
       const cid = str(c.id)
       const cname = str(c.name)
@@ -857,6 +1002,30 @@ export async function getPublishedUseCaseCardsByIds(
     })
   }
 
+  return uniqueIds
+    .map((id) => cardById.get(id))
+    .filter((card): card is RelatedUseCaseCard => Boolean(card))
+}
+
+/** The uncached body of getCachedBlogPostCards, also read by scripts/check-page-fingerprints.mjs. */
+export const buildBlogPostCards = getPublishedUseCaseCardsByIds
+
+// 1 day like the blog caches the page already reads; 15 days here would buy nothing until the DB purge switch.
+export async function getCachedBlogPostCards(
+  slug: string,
+  ids: string[]
+): Promise<RelatedUseCaseCard[]> {
+  const uniqueIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)))
+  const sortedIds = [...uniqueIds].sort()
+  const cards = await unstable_cache(
+    () => buildBlogPostCards(sortedIds),
+    ["blog-post-cards-v1", slug, ...sortedIds],
+    {
+      revalidate: 86400,
+      tags: [blogPostTag(slug), CACHE_TAGS.useCases, CACHE_TAGS.companies],
+    },
+  )()
+  const cardById = new Map(cards.map((card) => [card.id, card]))
   return uniqueIds
     .map((id) => cardById.get(id))
     .filter((card): card is RelatedUseCaseCard => Boolean(card))
@@ -914,5 +1083,108 @@ export async function getLatestAtlasDataUpdateCetDisplay(): Promise<string> {
 export const getCachedLatestAtlasDataUpdateCetDisplay = unstable_cache(
   async () => getLatestAtlasDataUpdateCetDisplay(),
   ["latest-data-update-cet-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.useCases] },
+  { revalidate: 86400, tags: [CACHE_TAGS.useCases, CACHE_TAGS.catalog] },
 )
+
+export type TaxonomyCount = { industry: string | null; country: string | null; n: number }
+
+let taxonomyRpcWarned = false
+
+/**
+ * Published use case counts per (industry, country), from the
+ * atlas_published_taxonomy_counts RPC. The RPC is not in every database yet, so
+ * on any RPC error this selects just the two columns and aggregates in JS; both
+ * paths count status = 'published' rows exactly as the catalogue lists them.
+ * Uncached and throwing: it only runs inside a keyed view cache.
+ */
+export async function fetchPublishedTaxonomyCounts(): Promise<TaxonomyCount[]> {
+  const supabase = createServiceRoleClient() ?? (await createClient())
+  const { data, error } = await supabase.rpc("atlas_published_taxonomy_counts")
+  if (!error) {
+    return ((data ?? []) as { industry: string | null; country: string | null; n: number | string }[]).map((r) => ({
+      industry: r.industry ?? null,
+      country: r.country ?? null,
+      n: Number(r.n),
+    }))
+  }
+
+  if (!taxonomyRpcWarned) {
+    taxonomyRpcWarned = true
+    console.warn("atlas_published_taxonomy_counts failed, aggregating in JS:", error.message)
+  }
+  const rows = await fetchAllRows<{ industry: string | null; country: string | null }>(
+    supabase,
+    "AI_Atlas_Use_Cases",
+    { select: "industry,country", orderBy: ["id"], eq: ["status", "published"] },
+  )
+  const counts = new Map<string, TaxonomyCount>()
+  for (const r of rows) {
+    const industry = r.industry ?? null
+    const country = r.country ?? null
+    const key = JSON.stringify([industry, country])
+    const existing = counts.get(key)
+    if (existing) existing.n += 1
+    else counts.set(key, { industry, country, n: 1 })
+  }
+  return Array.from(counts.values())
+}
+
+function postgrestQuote(value: string): string {
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+}
+
+/**
+ * The published rows of one taxonomy bucket, as getUseCasesCatalogRows would
+ * list them (same columns, same id order, company name from an embedded
+ * company that is dropped when archived), without reading the rest of the
+ * catalogue. `values` are the raw column values of the bucket; `includeNull`
+ * adds rows where the column is null. Throws on any query error.
+ */
+export async function fetchPublishedRowsByTaxonomy(
+  column: "industry" | "country",
+  values: string[],
+  includeNull: boolean,
+): Promise<UseCaseCatalogRow[]> {
+  const supabase = createServiceRoleClient() ?? (await createClient())
+  const raw: Record<string, unknown>[] = []
+  for (let from = 0; from < 100000; from += SUPABASE_PAGE_SIZE) {
+    let query = supabase
+      .from("AI_Atlas_Use_Cases")
+      .select(`${USE_CASES_ROW_SELECT},company:AI_Atlas_Companies(name,status)`)
+      .eq("status", "published")
+    if (values.length === 0) {
+      query = query.is(column, null)
+    } else if (includeNull) {
+      query = query.or(`${column}.is.null,${column}.in.(${values.map(postgrestQuote).join(",")})`)
+    } else {
+      query = query.in(column, values)
+    }
+    const { data, error } = await query.order("id").range(from, from + SUPABASE_PAGE_SIZE - 1)
+    if (error) throw new Error(`Hub rows query failed: ${error.message}`)
+    raw.push(...((data ?? []) as unknown as Record<string, unknown>[]))
+    if ((data?.length ?? 0) < SUPABASE_PAGE_SIZE) break
+  }
+
+  const embeddedCompanies: { id: unknown; name: unknown; status?: unknown }[] = []
+  const plain = raw.map((r) => {
+    const { company, ...rest } = r
+    const embedded = (Array.isArray(company) ? company[0] : company) as
+      | { name?: unknown; status?: unknown }
+      | null
+      | undefined
+    if (rest.company_id != null && embedded) {
+      embeddedCompanies.push({ id: rest.company_id, name: embedded.name, status: embedded.status })
+    }
+    return rest
+  })
+  const companyNameById = buildCompanyNameById(embeddedCompanies)
+  return plain
+    .map((row) =>
+      rowToUseCaseCatalogRow(row, companyNameById, {
+        includeArchived: false,
+        publishedOnly: true,
+        includeFieldEntries: false,
+      }),
+    )
+    .filter(Boolean) as UseCaseCatalogRow[]
+}

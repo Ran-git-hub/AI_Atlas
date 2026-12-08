@@ -59,6 +59,7 @@ export function UseCaseIndexDetailModal({
   canGoBack = false,
   onClose,
   onStatusChange,
+  admin = false,
 }: {
   detail: UseCaseCatalogRow
   relatedUseCases?: RelatedUseCase[]
@@ -67,14 +68,16 @@ export function UseCaseIndexDetailModal({
   canGoBack?: boolean
   onClose: () => void
   onStatusChange?: (id: string, newStatus: string) => Promise<void>
+  /** Loads the row from the admin route, which also serves unpublished and archived cases. */
+  admin?: boolean
 }) {
   const backdropRef = React.useRef<HTMLDivElement>(null)
   const [openedAt] = React.useState(() => Date.now())
   // Bulk catalog rows (the `detail` this modal is normally given) no longer
   // carry fieldEntries — it was ~0.98 MB of redundant {key,label,value}
   // triples duplicated across every list/hub cache. Fetch the full row's
-  // fieldEntries from the existing GET /api/use-cases/[id] route (which
-  // still returns them, via getUseCaseCatalogRowById) the same way this
+  // fieldEntries from the GET /api/use-cases/[id] route (which still
+  // returns them) the same way this
   // component already lazy-loaded `content` alone.
   const [lazyFieldEntries, setLazyFieldEntries] = React.useState<UseCaseFieldEntry[] | null>(null)
   const [entriesLoading, setEntriesLoading] = React.useState(() => !detail.fieldEntries)
@@ -95,7 +98,7 @@ export function UseCaseIndexDetailModal({
   React.useEffect(() => {
     if (detail.fieldEntries) return
     let cancelled = false
-    fetch(`/api/use-cases/${encodeURIComponent(detail.id)}`)
+    fetch(`${admin ? "/api/admin/use-cases" : "/api/use-cases"}/${encodeURIComponent(detail.id)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: Record<string, unknown> | null) => {
         if (cancelled || !data) return
@@ -105,7 +108,7 @@ export function UseCaseIndexDetailModal({
       .catch(() => {})
       .finally(() => { if (!cancelled) setEntriesLoading(false) })
     return () => { cancelled = true }
-  }, [detail.id, detail.fieldEntries])
+  }, [detail.id, detail.fieldEntries, admin])
 
   React.useEffect(() => {
     const prev = document.body.style.overflow
@@ -404,6 +407,7 @@ export function UseCaseIndexDetailModalPortal({
   canGoBack,
   onClose,
   onStatusChange,
+  admin,
 }: {
   detail: UseCaseCatalogRow
   relatedUseCases?: RelatedUseCase[]
@@ -412,6 +416,7 @@ export function UseCaseIndexDetailModalPortal({
   canGoBack?: boolean
   onClose: () => void
   onStatusChange?: (id: string, newStatus: string) => Promise<void>
+  admin?: boolean
 }) {
   if (typeof document === "undefined") return null
   return createPortal(
@@ -423,6 +428,7 @@ export function UseCaseIndexDetailModalPortal({
       canGoBack={canGoBack}
       onClose={onClose}
       onStatusChange={onStatusChange}
+      admin={admin}
     />,
     document.body
   )

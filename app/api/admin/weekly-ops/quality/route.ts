@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { buildQualityReport } from "@/app/api/quality/route"
+import { buildQualityReport } from "@/lib/quality-report"
 import { requireAdminApi } from "@/lib/admin-session"
 
 export const dynamic = "force-dynamic"

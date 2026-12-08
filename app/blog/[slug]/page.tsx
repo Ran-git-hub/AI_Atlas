@@ -1,6 +1,7 @@
 import Link from "next/link"
+import { cache } from "react"
 import { notFound } from "next/navigation"
-import { getPublishedUseCaseCardsByIds } from "@/lib/data"
+import { getCachedBlogPostCards } from "@/lib/data"
 import { getAdjacentBlogPosts, getBlogPostBySlug } from "@/lib/data-blog"
 import { isWeeklyBlogPost, type BlogArticleContent } from "@/lib/types-blog"
 import { WeeklyReportContentRenderer } from "@/components/weekly-report/weekly-report-content"
@@ -10,6 +11,7 @@ import { AtlasSiteFooter } from "@/components/atlas-site-footer"
 import { ShareRow } from "@/components/share-row"
 import { pageMetadata } from "@/lib/page-metadata"
 import { absoluteUrl } from "@/lib/site-url"
+import { viewFingerprint } from "@/lib/view-fingerprint"
 
 import { formatAtlasDate, formatAtlasDateRange } from "@/lib/format-date"
 
@@ -30,16 +32,23 @@ function formatArticleMeta(iso: string): string {
   return formatAtlasDate(iso)
 }
 
+/** Memoised so the metadata fingerprint and the page share one lookup. */
+const getRelatedCardsMemo = cache((slug: string, idsKey: string) => getCachedBlogPostCards(slug, idsKey.split(",")))
+const getRelatedCards = (slug: string, ids: string[]) => getRelatedCardsMemo(slug, ids.join(","))
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const post = await getBlogPostBySlug(slug)
   if (!post) return { title: "Post Not Found — AI Atlas" }
-  return pageMetadata({
+  const metadata = pageMetadata({
     title: `${post.title} — AI Atlas Blog`,
     description: post.summary || post.title,
     path: `/blog/${encodeURIComponent(slug)}`,
     type: "article",
   })
+  if (isWeeklyBlogPost(post) || post.relatedCaseIds.length === 0) return metadata
+  const cards = await getRelatedCards(post.slug, post.relatedCaseIds)
+  return { ...metadata, other: { "atlas-view": viewFingerprint(cards) } }
 }
 
 export default async function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -54,7 +63,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   const [{ prev, next }, relatedUseCases] = await Promise.all([
     getAdjacentBlogPosts(post),
     !isWeekly && post.relatedCaseIds.length > 0
-      ? getPublishedUseCaseCardsByIds(post.relatedCaseIds)
+      ? getRelatedCards(post.slug, post.relatedCaseIds)
       : Promise.resolve([]),
   ])
   const postUrl = absoluteUrl(`/blog/${encodeURIComponent(post.slug)}`)

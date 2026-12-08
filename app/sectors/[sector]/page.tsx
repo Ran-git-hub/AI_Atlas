@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation"
-import type { CSSProperties } from "react"
+import { cache, type CSSProperties } from "react"
 import { getCachedLatestAtlasDataUpdateCetDisplay } from "@/lib/data"
-import { getCachedIndustrySummaries, getSectorDetail, groupIndustriesBySector } from "@/lib/data-industries"
+import { getCachedSectorView } from "@/lib/data-hubs"
+import { groupIndustriesBySector } from "@/lib/data-industries"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
 import { HubBarList } from "@/components/industries/hub-bar-list"
 import { HubComposition } from "@/components/industries/hub-composition"
@@ -11,6 +12,7 @@ import { IndustryUseCaseCard } from "@/components/industries/industry-use-case-c
 import { SectorNav } from "@/components/industries/sector-nav"
 import { UseCaseLinkIndex } from "@/components/use-cases/use-case-link-index"
 import { hubMetaDescription, pageMetadata } from "@/lib/page-metadata"
+import { viewFingerprint } from "@/lib/view-fingerprint"
 import { breadcrumbSchema, jsonLdProps } from "@/lib/structured-data"
 import { formatAtlasDate } from "@/lib/format-date"
 
@@ -28,39 +30,54 @@ type Params = {
   sector: string
 }
 
+/** Rendered on first visit, then served from the cache instead of per request. */
+export async function generateStaticParams(): Promise<Params[]> {
+  return []
+}
+// Next needs a literal here; keep in step with DETAIL_REVALIDATE_SECONDS.
+export const revalidate = 1296000
+
+/** Reads only the keyed sector view (tag `sector:<slug>`). Memoised so metadata and page share one lookup. */
+const getView = cache((slug: string) => getCachedSectorView(slug))
+
 export async function generateMetadata({ params }: { params: Promise<Params> }) {
   const { sector } = await params
-  const detail = await getSectorDetail(sector)
+  const view = await getView(sector)
 
-  if (!detail) {
+  if (!view) {
     return {
       title: "Sector Not Found — AI Atlas",
     }
   }
+  const { detail } = view
 
-  return pageMetadata({
-    title: `AI Use Cases in ${detail.name} — AI Atlas`,
-    description: hubMetaDescription({
-      place: detail.name,
-      useCaseCount: detail.useCaseCount,
-      organizations: detail.topCompanies.map((item) => item.name),
-      span: detail.countryCount === 1 ? "1 country/region" : `${detail.countryCount} countries/regions`,
+  return {
+    ...pageMetadata({
+      title: `AI Use Cases in ${detail.name} — AI Atlas`,
+      description: hubMetaDescription({
+        place: detail.name,
+        useCaseCount: detail.useCaseCount,
+        organizations: detail.topCompanies.map((item) => item.name),
+        span: detail.countryCount === 1 ? "1 country/region" : `${detail.countryCount} countries/regions`,
+      }),
+      path: `/sectors/${encodeURIComponent(detail.slug)}`,
     }),
-    path: `/sectors/${encodeURIComponent(detail.slug)}`,
-  })
+    other: { "atlas-view": viewFingerprint(view) },
+  }
 }
 
 export default async function SectorDetailPage({ params }: { params: Promise<Params> }) {
   const { sector } = await params
-  const [detail, industries, latestDataUpdateCet] = await Promise.all([
-    getSectorDetail(sector),
-    getCachedIndustrySummaries(),
+  // This cache revalidates daily, which caps the sector page at 1 day on purpose: a global stamp must not freeze for 15 days.
+  const [view, latestDataUpdateCet] = await Promise.all([
+    getView(sector),
     getCachedLatestAtlasDataUpdateCetDisplay(),
   ])
 
-  if (!detail) {
+  if (!view) {
     notFound()
   }
+  const { detail, industries } = view
 
   return (
     <main className="dark min-h-dvh bg-[#121212] text-[#f5f5f5]" style={{ colorScheme: "dark" }}>

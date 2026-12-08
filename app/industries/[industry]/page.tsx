@@ -1,9 +1,10 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import type { CSSProperties } from "react"
+import { cache, type CSSProperties } from "react"
+import { getBlogPostsWithRelatedCaseIds } from "@/lib/data-blog"
+import { getCachedIndustryView } from "@/lib/data-hubs"
 import {
-  getCachedIndustrySummaries,
-  getIndustryDetail,
+  getIndustryRelatedReports,
   getSectorForIndustry,
   groupIndustriesBySector,
 } from "@/lib/data-industries"
@@ -17,6 +18,7 @@ import { SectorNav } from "@/components/industries/sector-nav"
 import { UseCaseLinkIndex } from "@/components/use-cases/use-case-link-index"
 import { DEFAULT_SECTOR_ACCENT, getIndustrySearchName } from "@/lib/industry-metadata"
 import { hubMetaDescription, pageMetadata } from "@/lib/page-metadata"
+import { viewFingerprint } from "@/lib/view-fingerprint"
 import { breadcrumbSchema, jsonLdProps } from "@/lib/structured-data"
 import { formatAtlasDate } from "@/lib/format-date"
 const bodyPad =
@@ -37,41 +39,57 @@ type Params = {
 export async function generateStaticParams(): Promise<Params[]> {
   return []
 }
-export const revalidate = 86400
+// Next needs a literal here; keep in step with DETAIL_REVALIDATE_SECONDS.
+export const revalidate = 1296000
+
+/**
+ * Reads only the keyed industry view (tag `industry:<slug>`), never the
+ * catalogue. The related-reports block still reads the blog cache (1 day, tag
+ * `blog`), so this page also expires daily and is purged by the blog tag; that
+ * lifts once blog purges come from the database trigger and the blog caches
+ * can be as long as this one. Memoised so metadata and page share one lookup.
+ */
+const getView = cache((slug: string) => getCachedIndustryView(slug))
 
 export async function generateMetadata({ params }: { params: Promise<Params> }) {
   const { industry } = await params
-  const detail = await getIndustryDetail(industry)
+  const view = await getView(industry)
 
-  if (!detail) {
+  if (!view) {
     return {
       title: "Industry Not Found — AI Atlas",
     }
   }
+  const { detail } = view
 
   const searchName = getIndustrySearchName(detail.slug, detail.name)
 
-  return pageMetadata({
-    title: `AI Use Cases in ${searchName} — AI Atlas`,
-    description: hubMetaDescription({
-      place: searchName,
-      useCaseCount: detail.useCaseCount,
-      organizations: detail.topCompanies.map((item) => item.name),
-      span: detail.countryCount === 1 ? "1 country/region" : `${detail.countryCount} countries/regions`,
+  return {
+    ...pageMetadata({
+      title: `AI Use Cases in ${searchName} — AI Atlas`,
+      description: hubMetaDescription({
+        place: searchName,
+        useCaseCount: detail.useCaseCount,
+        organizations: detail.topCompanies.map((item) => item.name),
+        span: detail.countryCount === 1 ? "1 country/region" : `${detail.countryCount} countries/regions`,
+      }),
+      path: `/industries/${encodeURIComponent(detail.slug)}`,
     }),
-    path: `/industries/${encodeURIComponent(detail.slug)}`,
-  })
+    other: { "atlas-view": viewFingerprint(view) },
+  }
 }
 
 export default async function IndustryDetailPage({ params }: { params: Promise<Params> }) {
   const { industry } = await params
-  const [detail, industries] = await Promise.all([
-    getIndustryDetail(industry),
-    getCachedIndustrySummaries(),
-  ])
+  const view = await getView(industry)
 
-  if (!detail) {
+  if (!view) {
     notFound()
+  }
+  const { industries } = view
+  const detail = {
+    ...view.detail,
+    relatedReports: getIndustryRelatedReports(view.detail, await getBlogPostsWithRelatedCaseIds()),
   }
 
   const useCasesHref = `/use-cases?industry=${encodeURIComponent(detail.name)}`

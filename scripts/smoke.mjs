@@ -74,8 +74,7 @@ for (const path of ["/", "/use-cases"]) {
 }
 
 for (const id of unpublishedIds.slice(0, 3)) {
-  // app/use-cases/loading.tsx streams this route, so notFound() arrives after a
-  // 200 has been sent. The 404 body is what matters for a leak.
+  // The 404 body is what matters for a leak.
   const detail = await page(`/use-cases/${id}`)
   const hidden = detail.status === 404 || detail.text.includes("NEXT_HTTP_ERROR_FALLBACK;404")
   const soft = detail.status === 200 && hidden ? " - soft 404, status 200" : ""

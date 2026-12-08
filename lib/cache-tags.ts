@@ -17,6 +17,8 @@ export const CACHE_TAGS = {
   companies: "companies",
   blog: "blog",
   announcement: "announcement",
+  hubCounts: "hub-counts",
+  catalog: "catalog",
 } as const
 
 export type CacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS]
@@ -30,3 +32,29 @@ export type CacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS]
  * actually purges.
  */
 export const CACHE_TAG_LIFE = { expire: 0 } as const
+
+// 15 days; fine-grained tags handle freshness, and every keyed cache a detail page reads must use at least this, since a page's revalidate drops to the shortest cache it reads.
+export const DETAIL_REVALIDATE_SECONDS = 1296000
+
+/** The per-case tag: purging it refreshes one case page and its OG image. */
+export function useCaseTag(id: string): string {
+  return `uc:${id}`
+}
+
+/** The per-post tag: purging it refreshes one blog post's related-case list. */
+export function blogPostTag(slug: string): string {
+  return `blog-post:${slug}`
+}
+
+/** The per-hub tags: purging one refreshes that hub page only. */
+export function industryTag(slug: string): string {
+  return `industry:${slug}`
+}
+
+export function countryTag(slug: string): string {
+  return `country:${slug}`
+}
+
+export function sectorTag(slug: string): string {
+  return `sector:${slug}`
+}

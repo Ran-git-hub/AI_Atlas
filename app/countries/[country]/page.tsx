@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { getCountryDetail } from "@/lib/data-countries"
+import { cache } from "react"
+import { getCachedCountryView } from "@/lib/data-hubs"
 import { AtlasAppTopRow } from "@/components/atlas-app-top-row"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
 import { IndustryBreakdownList } from "@/components/industries/industry-breakdown-list"
@@ -8,6 +9,7 @@ import { IndustryStats } from "@/components/industries/industry-stats"
 import { IndustryUseCaseCard } from "@/components/industries/industry-use-case-card"
 import { UseCaseLinkIndex } from "@/components/use-cases/use-case-link-index"
 import { hubMetaDescription, pageMetadata } from "@/lib/page-metadata"
+import { viewFingerprint } from "@/lib/view-fingerprint"
 import { breadcrumbSchema, jsonLdProps } from "@/lib/structured-data"
 import { formatAtlasDate } from "@/lib/format-date"
 
@@ -29,37 +31,46 @@ type Params = {
 export async function generateStaticParams(): Promise<Params[]> {
   return []
 }
-export const revalidate = 86400
+// Next needs a literal here; keep in step with DETAIL_REVALIDATE_SECONDS.
+export const revalidate = 1296000
+
+/** Reads only the keyed country view (tag `country:<slug>`). Memoised so metadata and page share one lookup. */
+const getView = cache((slug: string) => getCachedCountryView(slug))
 
 export async function generateMetadata({ params }: { params: Promise<Params> }) {
   const { country } = await params
-  const detail = await getCountryDetail(country)
+  const view = await getView(country)
 
-  if (!detail) {
+  if (!view) {
     return {
       title: "Country Not Found — AI Atlas",
     }
   }
+  const { detail } = view
 
-  return pageMetadata({
-    title: `AI Use Cases in ${detail.name} — AI Atlas`,
-    description: hubMetaDescription({
-      place: detail.name,
-      useCaseCount: detail.useCaseCount,
-      organizations: detail.topCompanies.map((item) => item.name),
-      span: detail.industryCount === 1 ? "1 industry" : `${detail.industryCount} industries`,
+  return {
+    ...pageMetadata({
+      title: `AI Use Cases in ${detail.name} — AI Atlas`,
+      description: hubMetaDescription({
+        place: detail.name,
+        useCaseCount: detail.useCaseCount,
+        organizations: detail.topCompanies.map((item) => item.name),
+        span: detail.industryCount === 1 ? "1 industry" : `${detail.industryCount} industries`,
+      }),
+      path: `/countries/${encodeURIComponent(detail.slug)}`,
     }),
-    path: `/countries/${encodeURIComponent(detail.slug)}`,
-  })
+    other: { "atlas-view": viewFingerprint(view) },
+  }
 }
 
 export default async function CountryDetailPage({ params }: { params: Promise<Params> }) {
   const { country } = await params
-  const detail = await getCountryDetail(country)
+  const view = await getView(country)
 
-  if (!detail) {
+  if (!view) {
     notFound()
   }
+  const { detail } = view
 
   const latestUpdated = formatDate(detail.latestUpdatedAt)
 

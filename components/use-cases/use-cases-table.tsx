@@ -503,7 +503,7 @@ export function UseCasesTable({
         setActiveDetail({ ...current, status: newStatus })
       }
       try {
-        const res = await fetch(`/api/use-cases/${encodeURIComponent(id)}`, {
+        const res = await fetch(`/api/admin/use-cases/${encodeURIComponent(id)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: newStatus }),
@@ -882,8 +882,21 @@ export function UseCasesTable({
     if (statusFilter.length > 0) {
       result = result.filter((row) => statusFilter.includes(row.status ?? ""))
     }
+    if (dateAfter || dateBefore) {
+      // Applied to the table's input rather than in globalFilterFn, which TanStack skips while the search box is empty.
+      const afterTs = dateAfter ? new Date(dateAfter).getTime() : null
+      const beforeTs = dateBefore ? new Date(dateBefore + "T23:59:59").getTime() : null
+      result = result.filter((row) => {
+        const dateStr = row.updated_at ?? row.created_at ?? ""
+        const ts = dateStr ? Date.parse(dateStr) : NaN
+        if (Number.isNaN(ts)) return false
+        if (afterTs !== null && ts < afterTs) return false
+        if (beforeTs !== null && ts > beforeTs) return false
+        return true
+      })
+    }
     return result
-  }, [pendingOnly, statusFilter, rows])
+  }, [pendingOnly, statusFilter, dateAfter, dateBefore, rows])
 
   // eslint-disable-next-line react-hooks/incompatible-library -- known TanStack Table limitation (returns non-memoizable functions); React Compiler is not enabled in next.config.mjs, and skipping this component is the safe outcome if it is
   const table = useReactTable({
@@ -929,14 +942,6 @@ export function UseCasesTable({
       const q = String(filterValue || "").trim().toLowerCase()
       if (!q) return true
 
-      const dateStr = row.original.updated_at ?? row.original.created_at ?? ""
-      if (dateAfter || dateBefore) {
-        const ts = dateStr ? Date.parse(dateStr) : NaN
-        if (dateAfter && (Number.isNaN(ts) || ts < new Date(dateAfter).getTime())) return false
-        if (dateBefore && (Number.isNaN(ts) || ts > new Date(dateBefore + "T23:59:59").getTime()))
-          return false
-      }
-
       const blob = [
         useCaseDisplayName(row.original),
         row.original.description,
@@ -980,19 +985,7 @@ export function UseCasesTable({
     [filteredRows]
   )
 
-  const dateFilteredRows = React.useMemo(() => {
-    if (!dateAfter && !dateBefore) return filteredOriginals
-    return filteredOriginals.filter((row) => {
-      const dateStr = row.updated_at ?? row.created_at ?? ""
-      const ts = dateStr ? Date.parse(dateStr) : NaN
-      if (Number.isNaN(ts)) return false
-      if (dateAfter && ts < new Date(dateAfter).getTime()) return false
-      if (dateBefore && ts > new Date(dateBefore + "T23:59:59").getTime()) return false
-      return true
-    })
-  }, [filteredOriginals, dateAfter, dateBefore])
-
-  const insightRows = dateAfter || dateBefore ? dateFilteredRows : filteredOriginals
+  const insightRows = filteredOriginals
 
   const insightStats = React.useMemo(() => {
     const recent30 = insightRows.filter((row) =>
@@ -2040,6 +2033,7 @@ export function UseCasesTable({
           canGoBack={detailHistoryLen > 0}
           onClose={closeDetail}
           onStatusChange={enableStatusChange ? handleStatusChange : undefined}
+          admin={enableStatusChange}
         />
       ) : null}
 
@@ -2074,7 +2068,7 @@ function StatusSelectCell({
       setCurrentValue(next)
       setIsSaving(true)
       try {
-        const res = await fetch(`/api/use-cases/${encodeURIComponent(id)}`, {
+        const res = await fetch(`/api/admin/use-cases/${encodeURIComponent(id)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: next }),

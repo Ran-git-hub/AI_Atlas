@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
 import { cache, type CSSProperties } from "react"
+import { getCachedLatestAtlasDataUpdateCetDisplay } from "@/lib/data"
 import { getCachedSectorView } from "@/lib/data-hubs"
 import { groupIndustriesBySector } from "@/lib/data-industries"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
@@ -63,12 +64,16 @@ export async function generateMetadata({ params }: { params: Promise<Params> }) 
 
 export default async function SectorDetailPage({ params }: { params: Promise<Params> }) {
   const { sector } = await params
-  const view = await getView(sector)
+  // This cache revalidates daily, which caps the sector page at 1 day on purpose: a global stamp must not freeze for 15 days.
+  const [view, latestDataUpdateCet] = await Promise.all([
+    getView(sector),
+    getCachedLatestAtlasDataUpdateCetDisplay(),
+  ])
 
   if (!view) {
     notFound()
   }
-  const { detail, industries, latestDataUpdateCet } = view
+  const { detail, industries } = view
 
   return (
     <main className="dark min-h-dvh bg-[#121212] text-[#f5f5f5]" style={{ colorScheme: "dark" }}>

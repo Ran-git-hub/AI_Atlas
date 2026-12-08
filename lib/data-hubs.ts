@@ -9,7 +9,6 @@ import {
 import {
   fetchPublishedRowsByTaxonomy,
   fetchPublishedTaxonomyCounts,
-  getLatestAtlasDataUpdateCetDisplay,
   type TaxonomyCount,
 } from "@/lib/data"
 import { buildCountryDetail, type CountryDetail } from "@/lib/data-countries"
@@ -92,10 +91,10 @@ export const getCachedIndustryView = async (slug: string): Promise<IndustryView 
       if (!detail) throw new Error(`Industry view for ${slug} found no rows for a counted industry`)
       return { detail, industries: industryNav(counts) }
     },
-    ["industry-view-v1", slug],
+    ["industry-view-v2", slug],
     {
       revalidate: DETAIL_REVALIDATE_SECONDS,
-      tags: [industryTag(slug), CACHE_TAGS.useCases, CACHE_TAGS.companies],
+      tags: [industryTag(slug), CACHE_TAGS.hubCounts, CACHE_TAGS.useCases, CACHE_TAGS.companies],
     },
   )()
 }
@@ -125,7 +124,6 @@ export const getCachedCountryView = async (slug: string): Promise<CountryView | 
 export type SectorView = {
   detail: SectorDetail
   industries: IndustryNavItem[]
-  latestDataUpdateCet: string
 }
 
 export const getCachedSectorView = async (slug: string): Promise<SectorView | null> => {
@@ -138,20 +136,15 @@ export const getCachedSectorView = async (slug: string): Promise<SectorView | nu
       const memberCounts = counts.filter((c) => members.has(c.industry?.trim() ?? ""))
       if (memberCounts.length === 0) return null
       const values = Array.from(new Set(memberCounts.map((c) => c.industry as string)))
-      const [rows, latestDataUpdateCet] = await Promise.all([
-        fetchPublishedRowsByTaxonomy("industry", values, false),
-        getLatestAtlasDataUpdateCetDisplay(),
-      ])
+      const rows = await fetchPublishedRowsByTaxonomy("industry", values, false)
       const detail = buildSectorDetail(sector, rows)
       if (!detail) throw new Error(`Sector view for ${slug} found no rows for counted industries`)
-      // The helper logs and returns "—" when its queries fail, which must not be cached.
-      if (latestDataUpdateCet === "—") throw new Error("Latest data update lookup failed")
-      return { detail, industries: industryNav(counts), latestDataUpdateCet }
+      return { detail, industries: industryNav(counts) }
     },
-    ["sector-view-v1", slug],
+    ["sector-view-v2", slug],
     {
       revalidate: DETAIL_REVALIDATE_SECONDS,
-      tags: [sectorTag(slug), CACHE_TAGS.useCases, CACHE_TAGS.companies],
+      tags: [sectorTag(slug), CACHE_TAGS.hubCounts, CACHE_TAGS.useCases, CACHE_TAGS.companies],
     },
   )()
 }

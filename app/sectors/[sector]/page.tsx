@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation"
-import type { CSSProperties } from "react"
-import { getCachedLatestAtlasDataUpdateCetDisplay } from "@/lib/data"
-import { getCachedIndustrySummaries, getSectorDetail, groupIndustriesBySector } from "@/lib/data-industries"
+import { cache, type CSSProperties } from "react"
+import { getCachedSectorView } from "@/lib/data-hubs"
+import { groupIndustriesBySector } from "@/lib/data-industries"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
 import { HubBarList } from "@/components/industries/hub-bar-list"
 import { HubComposition } from "@/components/industries/hub-composition"
@@ -28,15 +28,26 @@ type Params = {
   sector: string
 }
 
+/** Rendered on first visit, then served from the cache instead of per request. */
+export async function generateStaticParams(): Promise<Params[]> {
+  return []
+}
+// Next needs a literal here; keep in step with DETAIL_REVALIDATE_SECONDS.
+export const revalidate = 1296000
+
+/** Reads only the keyed sector view (tag `sector:<slug>`). Memoised so metadata and page share one lookup. */
+const getView = cache((slug: string) => getCachedSectorView(slug))
+
 export async function generateMetadata({ params }: { params: Promise<Params> }) {
   const { sector } = await params
-  const detail = await getSectorDetail(sector)
+  const view = await getView(sector)
 
-  if (!detail) {
+  if (!view) {
     return {
       title: "Sector Not Found — AI Atlas",
     }
   }
+  const { detail } = view
 
   return pageMetadata({
     title: `AI Use Cases in ${detail.name} — AI Atlas`,
@@ -52,15 +63,12 @@ export async function generateMetadata({ params }: { params: Promise<Params> }) 
 
 export default async function SectorDetailPage({ params }: { params: Promise<Params> }) {
   const { sector } = await params
-  const [detail, industries, latestDataUpdateCet] = await Promise.all([
-    getSectorDetail(sector),
-    getCachedIndustrySummaries(),
-    getCachedLatestAtlasDataUpdateCetDisplay(),
-  ])
+  const view = await getView(sector)
 
-  if (!detail) {
+  if (!view) {
     notFound()
   }
+  const { detail, industries, latestDataUpdateCet } = view
 
   return (
     <main className="dark min-h-dvh bg-[#121212] text-[#f5f5f5]" style={{ colorScheme: "dark" }}>

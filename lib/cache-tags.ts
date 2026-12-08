@@ -38,3 +38,16 @@ export const DETAIL_REVALIDATE_SECONDS = 1296000
 export function useCaseTag(id: string): string {
   return `uc:${id}`
 }
+
+/** The per-hub tags: purging one refreshes that hub page only. */
+export function industryTag(slug: string): string {
+  return `industry:${slug}`
+}
+
+export function countryTag(slug: string): string {
+  return `country:${slug}`
+}
+
+export function sectorTag(slug: string): string {
+  return `sector:${slug}`
+}

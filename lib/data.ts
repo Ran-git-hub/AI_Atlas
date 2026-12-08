@@ -1052,3 +1052,106 @@ export const getCachedLatestAtlasDataUpdateCetDisplay = unstable_cache(
   ["latest-data-update-cet-v1"],
   { revalidate: 86400, tags: [CACHE_TAGS.useCases] },
 )
+
+export type TaxonomyCount = { industry: string | null; country: string | null; n: number }
+
+let taxonomyRpcWarned = false
+
+/**
+ * Published use case counts per (industry, country), from the
+ * atlas_published_taxonomy_counts RPC. The RPC is not in every database yet, so
+ * on any RPC error this selects just the two columns and aggregates in JS; both
+ * paths count status = 'published' rows exactly as the catalogue lists them.
+ * Uncached and throwing: it only runs inside a keyed view cache.
+ */
+export async function fetchPublishedTaxonomyCounts(): Promise<TaxonomyCount[]> {
+  const supabase = createServiceRoleClient() ?? (await createClient())
+  const { data, error } = await supabase.rpc("atlas_published_taxonomy_counts")
+  if (!error) {
+    return ((data ?? []) as { industry: string | null; country: string | null; n: number | string }[]).map((r) => ({
+      industry: r.industry ?? null,
+      country: r.country ?? null,
+      n: Number(r.n),
+    }))
+  }
+
+  if (!taxonomyRpcWarned) {
+    taxonomyRpcWarned = true
+    console.warn("atlas_published_taxonomy_counts failed, aggregating in JS:", error.message)
+  }
+  const rows = await fetchAllRows<{ industry: string | null; country: string | null }>(
+    supabase,
+    "AI_Atlas_Use_Cases",
+    { select: "industry,country", orderBy: ["id"], eq: ["status", "published"] },
+  )
+  const counts = new Map<string, TaxonomyCount>()
+  for (const r of rows) {
+    const industry = r.industry ?? null
+    const country = r.country ?? null
+    const key = JSON.stringify([industry, country])
+    const existing = counts.get(key)
+    if (existing) existing.n += 1
+    else counts.set(key, { industry, country, n: 1 })
+  }
+  return Array.from(counts.values())
+}
+
+function postgrestQuote(value: string): string {
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+}
+
+/**
+ * The published rows of one taxonomy bucket, as getUseCasesCatalogRows would
+ * list them (same columns, same id order, company name from an embedded
+ * company that is dropped when archived), without reading the rest of the
+ * catalogue. `values` are the raw column values of the bucket; `includeNull`
+ * adds rows where the column is null. Throws on any query error.
+ */
+export async function fetchPublishedRowsByTaxonomy(
+  column: "industry" | "country",
+  values: string[],
+  includeNull: boolean,
+): Promise<UseCaseCatalogRow[]> {
+  const supabase = createServiceRoleClient() ?? (await createClient())
+  const raw: Record<string, unknown>[] = []
+  for (let from = 0; from < 100000; from += SUPABASE_PAGE_SIZE) {
+    let query = supabase
+      .from("AI_Atlas_Use_Cases")
+      .select(`${USE_CASES_ROW_SELECT},company:AI_Atlas_Companies(name,status)`)
+      .eq("status", "published")
+    if (values.length === 0) {
+      query = query.is(column, null)
+    } else if (includeNull) {
+      query = query.or(`${column}.is.null,${column}.in.(${values.map(postgrestQuote).join(",")})`)
+    } else {
+      query = query.in(column, values)
+    }
+    const { data, error } = await query.order("id").range(from, from + SUPABASE_PAGE_SIZE - 1)
+    if (error) throw new Error(`Hub rows query failed: ${error.message}`)
+    raw.push(...((data ?? []) as unknown as Record<string, unknown>[]))
+    if ((data?.length ?? 0) < SUPABASE_PAGE_SIZE) break
+  }
+
+  const embeddedCompanies: { id: unknown; name: unknown; status?: unknown }[] = []
+  const plain = raw.map((r) => {
+    const { company, ...rest } = r
+    const embedded = (Array.isArray(company) ? company[0] : company) as
+      | { name?: unknown; status?: unknown }
+      | null
+      | undefined
+    if (rest.company_id != null && embedded) {
+      embeddedCompanies.push({ id: rest.company_id, name: embedded.name, status: embedded.status })
+    }
+    return rest
+  })
+  const companyNameById = buildCompanyNameById(embeddedCompanies)
+  return plain
+    .map((row) =>
+      rowToUseCaseCatalogRow(row, companyNameById, {
+        includeArchived: false,
+        publishedOnly: true,
+        includeFieldEntries: false,
+      }),
+    )
+    .filter(Boolean) as UseCaseCatalogRow[]
+}

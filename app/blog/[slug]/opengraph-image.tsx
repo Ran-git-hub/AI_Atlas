@@ -16,7 +16,7 @@ export const alt = "AI Atlas blog"
 const LOGO_URL = "https://ai-atlas.app/ai-atlas-logo.png"
 const GLOBE_DATA_URL = (() => {
   try {
-    const buf = readFileSync(join(process.cwd(), "public", "og-globe-alpha.png"))
+    const buf = readFileSync(join(process.cwd(), "public", "og-globe-alpha-520.png"))
     return `data:image/png;base64,${buf.toString("base64")}`
   } catch {
     return null

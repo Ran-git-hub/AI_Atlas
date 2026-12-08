@@ -33,13 +33,14 @@ const LOGO_DATA_URL = (() => {
     return null
   }
 })()
-// og-globe-alpha.png is the sphere with a real transparent surround. The
+// og-globe-alpha-520.png is the sphere with a real transparent surround, cut to
+// the 520px it is drawn at and palette-quantised so Satori decodes less. The
 // original og-globe.png is fully opaque with its corners baked to the site
 // background, and Satori doesn't reliably clip it to a circle — the square
 // showed through as a lighter rectangle over the card gradient.
 const GLOBE_DATA_URL = (() => {
   try {
-    const buf = readFileSync(join(process.cwd(), "public", "og-globe-alpha.png"))
+    const buf = readFileSync(join(process.cwd(), "public", "og-globe-alpha-520.png"))
     return `data:image/png;base64,${buf.toString("base64")}`
   } catch {
     return null

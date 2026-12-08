@@ -30,3 +30,11 @@ export type CacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS]
  * actually purges.
  */
 export const CACHE_TAG_LIFE = { expire: 0 } as const
+
+// 15 days; fine-grained tags handle freshness, and every keyed cache a detail page reads must use at least this, since a page's revalidate drops to the shortest cache it reads.
+export const DETAIL_REVALIDATE_SECONDS = 1296000
+
+/** The per-case tag: purging it refreshes one case page and its OG image. */
+export function useCaseTag(id: string): string {
+  return `uc:${id}`
+}

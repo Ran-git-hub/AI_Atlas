@@ -1,5 +1,6 @@
 import { cache } from "react"
-import { CACHE_TAGS } from "@/lib/cache-tags"
+import { CACHE_TAGS, DETAIL_REVALIDATE_SECONDS, useCaseTag } from "@/lib/cache-tags"
+import { relatedUseCasesFor } from "@/lib/related-use-cases"
 import { unstable_cache } from "next/cache"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/server"
@@ -753,50 +754,171 @@ export async function getUseCaseContent(
   return typeof row.content === "string" ? row.content : null
 }
 
-/** Minimal fields for the per-use-case OG image. Deliberately not
-  * getUseCaseCatalogRowById: that pages the whole companies table, which is far
-  * too much work for a route social crawlers hit once per shared URL. */
-export async function getUseCaseOgSummary(id: string): Promise<{
-  title: string
-  companyName: string | null
-  industry: string | null
-  location: string | null
-} | null> {
-  const supabase = createServiceRoleClient() ?? (await createClient())
+/** Exactly what a related-case card renders. */
+export type RelatedCard = Pick<
+  UseCaseCatalogRow,
+  "id" | "title" | "name" | "status" | "company_name" | "industry" | "country" | "created_at" | "updated_at"
+>
 
-  const { data, error } = await supabase
-    .from("AI_Atlas_Use_Cases")
-    .select("title,company_id,industry,city,country")
-    .eq("id", id)
-    // Published only: this image is public and cached for a day, and an
-    // unpublished case's title should not reach a share card or a crawler.
-    // An unpublished id gets the generic card, as a missing one does.
-    .eq("status", "published")
-    .maybeSingle()
-
-  if (error || !data) return null
-  const row = data as Record<string, unknown>
-
-  const str = (v: unknown) => (v == null ? "" : String(v).trim())
-  let companyName: string | null = null
-  const companyId = str(row.company_id)
-  if (companyId) {
-    const { data: company } = await supabase
-      .from("AI_Atlas_Companies")
-      .select("name")
-      .eq("id", companyId)
-      .maybeSingle()
-    companyName = str((company as { name?: unknown } | null)?.name) || null
-  }
-
-  const location = [str(row.city), str(row.country)].filter(Boolean).join(", ")
+export function toRelatedCard(row: UseCaseCatalogRow): RelatedCard {
   return {
-    title: str(row.title),
-    companyName,
-    industry: str(row.industry) || null,
-    location: location || null,
+    id: row.id,
+    title: row.title,
+    name: row.name,
+    status: row.status,
+    company_name: row.company_name,
+    industry: row.industry,
+    country: row.country,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
   }
 }
+
+type EmbeddedCompany = { name?: unknown; status?: unknown } | null
+
+/** The embedded company's trimmed name, or null when it is missing or archived. */
+function embeddedCompanyName(company: unknown): string | null {
+  const c = (Array.isArray(company) ? company[0] : company) as EmbeddedCompany | undefined
+  if (!c || isArchivedStatus(c.status)) return null
+  const name = c.name == null ? "" : String(c.name).trim()
+  return name || null
+}
+
+/**
+ * Everything a case page reads, in one entry keyed by the case id and tagged
+ * `uc:<id>`, so purging that tag refreshes this page and nothing else. It
+ * reads Supabase directly: unstable_cache inside another unstable_cache's
+ * callback bypasses the cache, so no cached getter may be called in here. The
+ * coarse tags are kept for the transition, while existing purge paths still
+ * use them.
+ */
+export const getCachedUseCaseView = (id: string) =>
+  unstable_cache(
+    async (): Promise<{ row: UseCaseCatalogRow; related: RelatedCard[] } | null> => {
+      const supabase = createServiceRoleClient() ?? (await createClient())
+
+      const { data, error } = await supabase
+        .from("AI_Atlas_Use_Cases")
+        .select("*, company:AI_Atlas_Companies(name,status)")
+        .eq("id", id)
+        .eq("status", "published")
+        .maybeSingle()
+      if (error) {
+        console.error("Error fetching use case view:", error)
+        return null
+      }
+      if (!data) return null
+
+      const { company, ...rawRow } = data as Record<string, unknown>
+      const companyId = rawRow.company_id
+      const embedded = (Array.isArray(company) ? company[0] : company) as
+        | { name?: unknown; status?: unknown }
+        | null
+        | undefined
+      const companyNameById = buildCompanyNameById(
+        companyId != null && embedded ? [{ id: companyId, name: embedded.name, status: embedded.status }] : [],
+      )
+      const row = rowToUseCaseCatalogRow(rawRow, companyNameById, {
+        includeArchived: false,
+        publishedOnly: true,
+        includeFieldEntries: true,
+      })
+      if (!row) return null
+
+      const { data: indexRow } = await supabase
+        .from("AI_Atlas_Related_Index")
+        .select("related_ids")
+        .eq("use_case_id", id)
+        .maybeSingle()
+
+      let related: RelatedCard[]
+      if (indexRow) {
+        const ids = ((indexRow as { related_ids?: unknown }).related_ids ?? []) as string[]
+        const { data: relatedRows } = ids.length
+          ? await supabase
+              .from("AI_Atlas_Use_Cases")
+              .select("id,title,status,industry,country,created_at,company_id,company:AI_Atlas_Companies(name,status)")
+              .in("id", ids)
+              .eq("status", "published")
+          : { data: [] }
+        const byId = new Map<string, RelatedCard>()
+        for (const r of (relatedRows ?? []) as Record<string, unknown>[]) {
+          const str = (v: unknown) => (v == null ? null : String(v))
+          byId.set(String(r.id), {
+            id: String(r.id),
+            title: str(r.title),
+            name: null,
+            status: str(r.status),
+            company_name: embeddedCompanyName(r.company),
+            industry: str(r.industry),
+            country: str(r.country),
+            created_at: str(r.created_at),
+            updated_at: null,
+          })
+        }
+        related = ids.flatMap((rid) => {
+          const card = byId.get(rid)
+          return card ? [card] : []
+        })
+      } else {
+        // The index is filled after a case is published, so a brand-new case
+        // has no row yet; score it against the live catalogue (uncached, as
+        // this runs inside a cache callback) until the index catches up.
+        const rows = await getUseCasesCatalogRows({ publishedOnly: true })
+        related = relatedUseCasesFor(row, rows).map((item) => toRelatedCard(item.row))
+      }
+
+      return { row, related }
+    },
+    ["use-case-view-v1", id],
+    {
+      revalidate: DETAIL_REVALIDATE_SECONDS,
+      tags: [useCaseTag(id), CACHE_TAGS.useCases, CACHE_TAGS.companies],
+    },
+  )()
+
+/** Minimal fields for the per-use-case OG image, from one query with the
+  * company embedded. Not getUseCaseCatalogRowById: that reads the whole
+  * companies table, far too much for a route crawlers hit once per shared URL.
+  * Keyed and tagged like the case view so the image refreshes with its page. */
+export const getUseCaseOgSummary = (id: string) =>
+  unstable_cache(
+    async (): Promise<{
+      title: string
+      companyName: string | null
+      industry: string | null
+      location: string | null
+    } | null> => {
+      const supabase = createServiceRoleClient() ?? (await createClient())
+
+      const { data, error } = await supabase
+        .from("AI_Atlas_Use_Cases")
+        .select("title,industry,city,country,company:AI_Atlas_Companies(name,status)")
+        .eq("id", id)
+        // Published only: this image is public and cached, and an
+        // unpublished case's title should not reach a share card or a crawler.
+        // An unpublished id gets the generic card, as a missing one does.
+        .eq("status", "published")
+        .maybeSingle()
+
+      if (error || !data) return null
+      const row = data as Record<string, unknown>
+
+      const str = (v: unknown) => (v == null ? "" : String(v).trim())
+      const location = [str(row.city), str(row.country)].filter(Boolean).join(", ")
+      return {
+        title: str(row.title),
+        companyName: embeddedCompanyName(row.company),
+        industry: str(row.industry) || null,
+        location: location || null,
+      }
+    },
+    ["use-case-og-v1", id],
+    {
+      revalidate: DETAIL_REVALIDATE_SECONDS,
+      tags: [useCaseTag(id), CACHE_TAGS.useCases, CACHE_TAGS.companies],
+    },
+  )()
 
 export interface RelatedUseCaseCard {
   id: string

@@ -3,26 +3,36 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { getUseCaseOgSummary } from "@/lib/data"
 
-// Supabase reads go through fetch, which Next's Data Cache persists across
-// builds — without this the card keeps showing the title and company from
-// whenever it was first rendered, even after the record is edited.
-export const revalidate = 86400
+// Next needs a literal here; keep in step with DETAIL_REVALIDATE_SECONDS.
+// getUseCaseOgSummary is keyed and tagged `uc:<id>`, so the card is refreshed by
+// that tag and this is the backstop.
+export const revalidate = 1296000
 
-// The [id] segment makes this route dynamic, so Next never files it in the ISR
-// cache the way it does the site-level card: measured x-vercel-cache MISS on
-// five consecutive requests across two ids, age 0 every time. Every hit was
-// therefore re-running getUseCaseOgSummary and a ~1.5s Satori render — 686
-// cards, once per crawl. These headers hand the caching to the CDN instead,
-// where a hit costs no function invocation and no Supabase read.
+// An empty list makes the route eligible for the ISR cache: without it the
+// [id] segment is fully dynamic and Next re-rendered every card on every hit
+// (measured x-vercel-cache MISS, age 0), a ~1.5s Satori render each. With it the
+// first request renders and files the image, and these headers let the CDN hold
+// it for the same 15 days, so a hit costs no function invocation.
+export async function generateStaticParams() {
+  return []
+}
+
 const CACHE_HEADERS = {
-  "cache-control": "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800",
+  "cache-control": "public, max-age=0, s-maxage=1296000, stale-while-revalidate=604800",
 } as const
 
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
 export const alt = "AI use case on AI Atlas"
 
-const LOGO_URL = "https://ai-atlas.app/ai-atlas-logo.png"
+const LOGO_DATA_URL = (() => {
+  try {
+    const buf = readFileSync(join(process.cwd(), "public", "ai-atlas-logo.png"))
+    return `data:image/png;base64,${buf.toString("base64")}`
+  } catch {
+    return null
+  }
+})()
 // og-globe-alpha.png is the sphere with a real transparent surround. The
 // original og-globe.png is fully opaque with its corners baked to the site
 // background, and Satori doesn't reliably clip it to a circle — the square
@@ -99,13 +109,15 @@ export default async function Image({ params }: { params: Promise<{ id: string }
         )}
 
         <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-          <img
-            src={LOGO_URL}
-            width={44}
-            height={44}
-            alt="AI Atlas"
-            style={{ borderRadius: "10px" }}
-          />
+          {LOGO_DATA_URL && (
+            <img
+              src={LOGO_DATA_URL}
+              width={44}
+              height={44}
+              alt="AI Atlas"
+              style={{ borderRadius: "10px" }}
+            />
+          )}
           <span style={{ fontSize: "25px", fontWeight: 700, letterSpacing: "-0.02em" }}>
             AI Atlas
           </span>

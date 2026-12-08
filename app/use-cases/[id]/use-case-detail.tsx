@@ -1,17 +1,10 @@
 import Image from "next/image"
 import Link from "next/link"
 import { ArrowLeft, ExternalLink } from "lucide-react"
-import { unstable_cache } from "next/cache"
-import {
-  getCachedUseCasesCatalogRows,
-  getUseCasesCatalogRows,
-} from "@/lib/data"
-import { CACHE_TAGS } from "@/lib/cache-tags"
-import { buildRelatedIndex, relatedUseCasesFor } from "@/lib/related-use-cases"
+import type { RelatedCard } from "@/lib/data"
 import type { UseCaseCatalogRow } from "@/lib/types"
 import { isUseCasePendingValidation, useCaseDisplayName } from "@/lib/types"
-import { getCachedIndustrySummaries, slugifyTaxonomyValue } from "@/lib/data-industries"
-import { getCachedCountrySummaries } from "@/lib/data-countries"
+import { slugifyTaxonomyValue } from "@/lib/data-industries"
 import { AtlasAppTopRow } from "@/components/atlas-app-top-row"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
 import { ShareRow } from "@/components/share-row"
@@ -26,6 +19,7 @@ import { cn } from "@/lib/utils"
 
 import { formatAtlasDate } from "@/lib/format-date"
 import { StatusBadge } from "@/components/status-badge"
+import { RecentBadge } from "@/components/recent-badge"
 
 const ACCENT = USE_CASE_PANEL_ACCENT
 
@@ -41,11 +35,6 @@ function formatDetailDate(value: string): string {
   const date = new Date(trimmed)
   if (Number.isNaN(date.getTime())) return trimmed
   return formatAtlasDate(date)
-}
-
-function isRecentUseCase(row: UseCaseCatalogRow): boolean {
-  const ts = Date.parse(row.updated_at ?? row.created_at ?? "")
-  return Number.isFinite(ts) && Date.now() - ts <= 24 * 60 * 60 * 1000
 }
 
 function primaryExternalUrl(row: UseCaseCatalogRow): string | null {
@@ -77,87 +66,6 @@ function formatCardDate(value: string | null | undefined): string {
     day: "numeric",
     year: "numeric",
   })
-}
-
-/**
- * Scoring the whole catalogue against one row - four string comparisons plus a
- * regex tokenisation of title, description, sector and industry for each of
- * ~690 candidates - used to run on every request, after deserialising the
- * 860 KB catalogue out of the data cache just to feed it. The result only
- * changes when the catalogue does, so it is computed once for every case and
- * cached under the catalogue's own tag; see getCachedRelatedIndex.
- */
-
-/** Exactly what a related-case card renders, so the index below stays small. */
-type RelatedCard = Pick<
-  UseCaseCatalogRow,
-  "id" | "title" | "name" | "status" | "company_name" | "industry" | "country" | "created_at" | "updated_at"
->
-
-function toRelatedCard(row: UseCaseCatalogRow): RelatedCard {
-  return {
-    id: row.id,
-    title: row.title,
-    name: row.name,
-    status: row.status,
-    company_name: row.company_name,
-    industry: row.industry,
-    country: row.country,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  }
-}
-
-type RelatedIndex = {
-  /** Related ids per published case, best first. */
-  byId: Record<string, string[]>
-  /** One card per case that appears in any list, shared rather than repeated. */
-  cards: Record<string, RelatedCard>
-}
-
-/**
- * The related lists for every published case at once, under a single key.
- *
- * This replaced a per-id cache, and the reason is a Next behaviour that is easy
- * to miss: unstable_cache does not read the cache when it is called inside
- * another unstable_cache's callback (node_modules/next/dist/server/web/
- * spec-extension/unstable-cache.js, "when we are nested inside of other
- * unstable_cache's we should bypass cache"). The per-id version called
- * getCachedUseCasesCatalogRows inside its callback, so every per-id miss was a
- * full catalogue pull from Supabase - ~306 kB, and with crawlers walking ~700
- * case pages a day, about 150 MB a day of egress against a 5 GB monthly cap.
- *
- * Here the catalogue is fetched uncached, deliberately and visibly, once per
- * revalidation, and scored for every case in one pass. A page reads the index
- * and looks itself up; the scan never runs per request.
- */
-const getCachedRelatedIndex = unstable_cache(
-  async (): Promise<RelatedIndex> => {
-    const rows = await getUseCasesCatalogRows({ publishedOnly: true })
-    const byId: Record<string, string[]> = {}
-    const cards: Record<string, RelatedCard> = {}
-    const relatedById = buildRelatedIndex(rows)
-    for (const row of rows) {
-      const related = relatedById.get(row.id) ?? []
-      byId[row.id] = related.map((item) => item.row.id)
-      for (const item of related) cards[item.row.id] ??= toRelatedCard(item.row)
-    }
-    return { byId, cards }
-  },
-  ["use-case-related-index-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.useCases] },
-)
-
-/**
- * A published case is looked up in the index. A pending one is not in the
- * published catalogue, so it is scored on the spot - rare, and it reads the
- * catalogue at the top level, where the cache does apply.
- */
-async function relatedCardsFor(row: UseCaseCatalogRow, index: RelatedIndex): Promise<RelatedCard[]> {
-  const ids = index.byId[row.id]
-  if (ids) return ids.map((id) => index.cards[id]).filter(Boolean)
-  const rows = await getCachedUseCasesCatalogRows()
-  return relatedUseCasesFor(row, rows).map((item) => toRelatedCard(item.row))
 }
 
 function RelatedUseCaseCard({ card: row }: { card: RelatedCard }) {
@@ -194,32 +102,29 @@ function RelatedUseCaseCard({ card: row }: { card: RelatedCard }) {
 }
 
 /** The case page body, shared by the public page and the admin preview. */
-export async function UseCaseDetail({ row }: { row: UseCaseCatalogRow }) {
-  const [relatedIndex, industries, countries] = await Promise.all([
-    getCachedRelatedIndex(),
-    getCachedIndustrySummaries(),
-    getCachedCountrySummaries(),
-  ])
-  const relatedUseCases = await relatedCardsFor(row, relatedIndex)
-
+export function UseCaseDetail({
+  row,
+  related: relatedUseCases,
+  hasIndustryHub,
+  hasCountryHub,
+}: {
+  row: UseCaseCatalogRow
+  related: RelatedCard[]
+  hasIndustryHub: boolean
+  hasCountryHub: boolean
+}) {
   const title = useCaseDisplayName(row)
   const subtitle = subtitleForHero(row)
   const ctaUrl = primaryExternalUrl(row)
   const isPending = isUseCasePendingValidation(row)
-  const isRecent = isRecentUseCase(row)
   const heroImage = row.image_url?.trim()
   const canonicalPath = absoluteUrl(`/use-cases/${encodeURIComponent(row.id)}`)
-  // Only link the hub when a page actually exists for it: industry buckets are
-  // built from published rows, so a pending case can carry an industry that has
-  // no hub yet, and an unguarded link would point at a 404.
+  // The caller decides whether the hub pages exist (see hasIndustryHub and
+  // hasCountryHub): an unguarded link for a pending case would point at a 404.
   const industryName = row.industry?.trim() ?? ""
   const industrySlug = industryName ? slugifyTaxonomyValue(industryName) : ""
-  const hasIndustryHub =
-    industrySlug !== "" && industries.some((item) => item.slug === industrySlug)
   const countryName = row.country?.trim() ?? ""
   const countrySlug = countryName ? slugifyTaxonomyValue(countryName) : ""
-  const hasCountryHub =
-    countrySlug !== "" && countries.some((item) => item.slug === countrySlug)
   // subtitleForHero truncates for the hero; an email should carry the whole
   // sentence rather than a trailing ellipsis.
   const shareDescription = row.description?.trim().split(/\n+/)[0]?.trim() || null
@@ -293,9 +198,7 @@ export async function UseCaseDetail({ row }: { row: UseCaseCatalogRow }) {
               >
                 AI Use Case
               </p>
-              {isRecent ? (
-                <StatusBadge kind="new" />
-              ) : null}
+              <RecentBadge timestamp={row.updated_at ?? row.created_at ?? null} />
               {isPending ? (
                 <StatusBadge kind="pending" />
               ) : null}

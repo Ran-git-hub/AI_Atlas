@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { cache } from "react"
-import { getUseCaseCatalogRowById } from "@/lib/data"
-import { isUseCasePublished, useCaseDisplayName } from "@/lib/types"
+import { getCachedUseCaseView } from "@/lib/data"
+import { useCaseDisplayName } from "@/lib/types"
 import { pageMetadata } from "@/lib/page-metadata"
 import { UseCaseDetail } from "./use-case-detail"
 
@@ -13,12 +13,15 @@ type UseCaseDetailPageProps = {
 /**
  * Rendered on first visit and then served from the cache, instead of rendered
  * per request; per-request rendering of ~700 case pages was the bulk of the
- * project's Fluid Active CPU. Purged with CACHE_TAGS.useCases, else daily.
+ * project's Fluid Active CPU. Reads only the keyed getCachedUseCaseView, so the
+ * page carries its own `uc:<id>` tag and is purged by that tag alone; the
+ * 15-day revalidate is a backstop.
  */
 export async function generateStaticParams() {
   return []
 }
-export const revalidate = 86400
+// Next needs a literal here; keep in step with DETAIL_REVALIDATE_SECONDS.
+export const revalidate = 1296000
 
 /**
  * The row the public may see. An unpublished case has not been through human
@@ -26,10 +29,7 @@ export const revalidate = 86400
  * it in /admin. Reading the admin cookie here would make every case page render
  * per request. Memoised so the metadata and the page share one lookup.
  */
-const getViewableRow = cache(async (id: string) => {
-  const row = await getUseCaseCatalogRowById(id)
-  return row && isUseCasePublished(row) ? row : null
-})
+const getViewableView = cache((id: string) => getCachedUseCaseView(id))
 
 function trimMetaDescription(text: string, max = 155): string {
   const flat = text.replace(/\s+/g, " ").trim()
@@ -44,8 +44,9 @@ export async function generateMetadata({
   params,
 }: UseCaseDetailPageProps): Promise<Metadata> {
   const { id } = await params
-  const row = await getViewableRow(id)
-  if (!row) return { title: "Use case" }
+  const view = await getViewableView(id)
+  if (!view) return { title: "Use case" }
+  const { row } = view
   const title = useCaseDisplayName(row)
   const desc = row.description?.trim()
   const description = desc
@@ -67,7 +68,15 @@ export async function generateMetadata({
 
 export default async function UseCaseDetailPage({ params }: UseCaseDetailPageProps) {
   const { id } = await params
-  const row = await getViewableRow(id)
-  if (!row) notFound()
-  return <UseCaseDetail row={row} />
+  const view = await getViewableView(id)
+  if (!view) notFound()
+  const { row, related } = view
+  return (
+    <UseCaseDetail
+      row={row}
+      related={related}
+      hasIndustryHub={Boolean(row.industry?.trim())}
+      hasCountryHub={Boolean(row.country?.trim())}
+    />
+  )
 }

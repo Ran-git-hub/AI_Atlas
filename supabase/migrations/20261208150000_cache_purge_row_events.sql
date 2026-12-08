@@ -1,5 +1,9 @@
 -- Queue row-level change events instead of whole-site cache purges.
 --
+-- APPLY ONLY AFTER the app deploy that contains the {"process":"events"}
+-- endpoint of /api/revalidate is live. An older deployment answers 400 to that
+-- request, and the events would pile up unprocessed.
+--
 -- Until now every write to the use case and company tables marked a whole-site
 -- tag ('use-cases', 'companies') in cache_purge.pending, and the flush job sent
 -- those tags to /api/revalidate. A pending case being edited purged the whole
@@ -15,10 +19,12 @@
 -- company, related cases, blog posts) and acks them. The jsonb old/new shapes are
 -- fixed by lib/cache-events.ts.
 --
--- Flush timing: events and the remaining pending tags (news) are sent once writes
--- have been quiet for 2 minutes, or after 30 minutes of a steady stream. The job
--- runs every 2 minutes (it had been inactive since 2026-10-24, which is why
--- changes never reached the site).
+-- Flush timing: events are sent once writes have been quiet for 2 minutes, or
+-- after 30 minutes of a steady stream. The remaining pending tags (news) keep the
+-- windows they have in production today (20261024085152): 10 minutes quiet or 60
+-- minutes at most, because agents write one row every 1-2 minutes. The job runs
+-- every 2 minutes (it had been inactive since 2026-10-24, which is why changes
+-- never reached the site).
 --
 -- Stale whole-site tags that piled up in cache_purge.pending while the job was
 -- off are discarded: sending 'use-cases' or 'companies' now would purge the
@@ -28,15 +34,31 @@
 -- TRUNCATE); their pages fall back to their own expiry. The News trigger is left
 -- as it was.
 --
--- Rollback: recreate the statement triggers
---   CREATE TRIGGER cache_purge_mark
---   AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."AI_Atlas_Use_Cases"
---   FOR EACH STATEMENT EXECUTE FUNCTION cache_purge.mark('use-cases');
---   CREATE TRIGGER cache_purge_mark
---   AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."AI_Atlas_Companies"
---   FOR EACH STATEMENT EXECUTE FUNCTION cache_purge.mark('companies', 'use-cases');
--- after dropping the cache_purge_record_event triggers on both tables, and set
--- the 'ai-atlas-cache-purge' job inactive with cron.alter_job.
+-- Rollback, in this order:
+--   1. Drop the row triggers on both tables:
+--        DROP TRIGGER cache_purge_record_event ON public."AI_Atlas_Use_Cases";
+--        DROP TRIGGER cache_purge_record_event ON public."AI_Atlas_Companies";
+--   2. Recreate the two statement triggers:
+--        CREATE TRIGGER cache_purge_mark
+--        AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."AI_Atlas_Use_Cases"
+--        FOR EACH STATEMENT EXECUTE FUNCTION cache_purge.mark('use-cases');
+--        CREATE TRIGGER cache_purge_mark
+--        AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."AI_Atlas_Companies"
+--        FOR EACH STATEMENT EXECUTE FUNCTION cache_purge.mark('companies', 'use-cases');
+--   3. Restore flush() by re-running the body of
+--      20261024085152_lengthen_cache_purge_wait.sql.
+--   4. Set the job back to its previous state:
+--        SELECT cron.alter_job(
+--          job_id := (SELECT jobid FROM cron.job WHERE jobname = 'ai-atlas-cache-purge'),
+--          schedule := '* * * * *',
+--          active := false
+--        );
+--   5. Set the log cleanup back to 3 days:
+--        SELECT cron.alter_job(
+--          job_id := (SELECT jobid FROM cron.job WHERE jobname = 'ai-atlas-cache-purge-log-cleanup'),
+--          command := $$DELETE FROM cron.job_run_details WHERE end_time < now() - interval '3 days'$$
+--        );
+-- The cache_purge.events table and cache_purge.record_event() can stay.
 
 DELETE FROM cache_purge.pending;
 
@@ -48,12 +70,27 @@ SET search_path = ''
 AS $$
 DECLARE
   kind text := TG_ARGV[0];
+  old_visible boolean := false;
+  new_visible boolean := false;
   o jsonb;
   n jsonb;
   old_row jsonb;
   new_row jsonb;
   ignored text[];
 BEGIN
+  -- Visibility test first, outside the exception block: rows that are not
+  -- published on either side (most pipeline writes, pending edits) cost no
+  -- subtransaction and no to_jsonb of the row.
+  IF TG_OP <> 'INSERT' THEN
+    old_visible := lower(btrim(coalesce(OLD.status, ''))) = 'published';
+  END IF;
+  IF TG_OP <> 'DELETE' THEN
+    new_visible := lower(btrim(coalesce(NEW.status, ''))) = 'published';
+  END IF;
+  IF NOT old_visible AND NOT new_visible THEN
+    RETURN NULL;
+  END IF;
+
   -- A cache event must never fail the write that triggered it.
   BEGIN
     IF TG_OP <> 'INSERT' THEN
@@ -61,11 +98,6 @@ BEGIN
     END IF;
     IF TG_OP <> 'DELETE' THEN
       n := to_jsonb(NEW);
-    END IF;
-
-    IF (o IS NULL OR lower(btrim(coalesce(o ->> 'status', ''))) <> 'published')
-       AND (n IS NULL OR lower(btrim(coalesce(n ->> 'status', ''))) <> 'published') THEN
-      RETURN NULL;
     END IF;
 
     IF kind = 'use_cases' THEN
@@ -129,7 +161,7 @@ BEGIN
     INSERT INTO cache_purge.events (tbl, row_id, old, new)
     VALUES (kind, coalesce((n ->> 'id')::uuid, (o ->> 'id')::uuid), old_row, new_row);
   EXCEPTION WHEN others THEN
-    RAISE NOTICE 'cache_purge.record_event failed: %', SQLERRM;
+    RAISE WARNING 'cache_purge.record_event failed: %', SQLERRM;
   END;
   RETURN NULL;
 END;
@@ -170,8 +202,8 @@ BEGIN
 
   SELECT EXISTS (
     SELECT 1 FROM cache_purge.pending
-    HAVING max(last_changed_at) < now() - interval '2 minutes'
-        OR min(first_changed_at) < now() - interval '30 minutes'
+    HAVING max(last_changed_at) < now() - interval '10 minutes'
+        OR min(first_changed_at) < now() - interval '60 minutes'
   ) INTO pending_ready;
 
   IF NOT events_ready AND NOT pending_ready THEN

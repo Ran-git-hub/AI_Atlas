@@ -7,6 +7,15 @@
 --    whole visits history and then keeping 30 days of it. The inner aggregate
 --    now reads only the last 30 days (today - 29 onward), which is exactly the
 --    range the series shows. The result is unchanged.
+--    This bounds only the daily series: 'total', 'firstDay' and 'filteredSince'
+--    still scan the whole table by design.
+--
+-- Rollback:
+--   Index (it had 0 scans since the stats reset on 2026-02-12, verified
+--   2026-12-08):
+--     CREATE INDEX ai_atlas_blog_posts_tags_idx ON public."AI_Atlas_Blog_Posts" USING gin (tags);
+--   Function: re-run the previous definition of public.ai_atlas_visitor_stats()
+--   with the inner 'daily' aggregate unfiltered (drop the WHERE day >= ... line).
 
 DROP INDEX IF EXISTS public.ai_atlas_blog_posts_tags_idx;
 

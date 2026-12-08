@@ -350,7 +350,14 @@ async function fetchAll(table: string, window?: QualityWindow): Promise<Row[]> {
     // offset-1000 reads can overlap - some rows counted twice, others never -
     // which skews the score silently. fetchAllCompanies in lib/data.ts carries
     // the same tiebreaker for the same reason.
-    const { data, error } = await query.order("id", { ascending: true }).range(from, from + pageSize - 1)
+    const page = query.order("id", { ascending: true }).range(from, from + pageSize - 1)
+    let { data, error } = await page
+
+    // Parallel build workers can hit the 8s statement timeout (57014); retry once.
+    if (error?.code === "57014") {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      ;({ data, error } = await page)
+    }
 
     if (error) throw error
     rows.push(...((data ?? []) as Row[]))

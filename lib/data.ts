@@ -774,6 +774,8 @@ export function toRelatedCard(row: UseCaseCatalogRow): RelatedCard {
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 type EmbeddedCompany = { name?: unknown; status?: unknown } | null
 
 /** The embedded company's trimmed name, or null when it is missing or archived. */
@@ -795,6 +797,7 @@ function embeddedCompanyName(company: unknown): string | null {
 export const getCachedUseCaseView = (id: string) =>
   unstable_cache(
     async (): Promise<{ row: UseCaseCatalogRow; related: RelatedCard[] } | null> => {
+      if (!UUID_RE.test(id)) return null
       const supabase = createServiceRoleClient() ?? (await createClient())
 
       const { data, error } = await supabase
@@ -804,8 +807,9 @@ export const getCachedUseCaseView = (id: string) =>
         .eq("status", "published")
         .maybeSingle()
       if (error) {
+        // Thrown, not returned as null: a cached null would be a 15-day 404.
         console.error("Error fetching use case view:", error)
-        return null
+        throw new Error(`Use case view query failed: ${error.message}`)
       }
       if (!data) return null
 
@@ -825,22 +829,29 @@ export const getCachedUseCaseView = (id: string) =>
       })
       if (!row) return null
 
-      const { data: indexRow } = await supabase
+      const { data: indexRow, error: indexError } = await supabase
         .from("AI_Atlas_Related_Index")
         .select("related_ids")
         .eq("use_case_id", id)
         .maybeSingle()
 
+      if (indexError) {
+        console.warn("Related index read failed, scoring against the catalogue:", indexError.message)
+      }
+
       let related: RelatedCard[]
-      if (indexRow) {
+      if (indexRow && !indexError) {
         const ids = ((indexRow as { related_ids?: unknown }).related_ids ?? []) as string[]
-        const { data: relatedRows } = ids.length
+        const { data: relatedRows, error: relatedError } = ids.length
           ? await supabase
               .from("AI_Atlas_Use_Cases")
               .select("id,title,status,industry,country,created_at,company_id,company:AI_Atlas_Companies(name,status)")
               .in("id", ids)
               .eq("status", "published")
-          : { data: [] }
+          : { data: [], error: null }
+        if (relatedError) {
+          throw new Error(`Related cards query failed: ${relatedError.message}`)
+        }
         const byId = new Map<string, RelatedCard>()
         for (const r of (relatedRows ?? []) as Record<string, unknown>[]) {
           const str = (v: unknown) => (v == null ? null : String(v))
@@ -889,6 +900,7 @@ export const getUseCaseOgSummary = (id: string) =>
       industry: string | null
       location: string | null
     } | null> => {
+      if (!UUID_RE.test(id)) return null
       const supabase = createServiceRoleClient() ?? (await createClient())
 
       const { data, error } = await supabase
@@ -901,7 +913,9 @@ export const getUseCaseOgSummary = (id: string) =>
         .eq("status", "published")
         .maybeSingle()
 
-      if (error || !data) return null
+      // Thrown, not returned as null: a cached null would be a 15-day generic card.
+      if (error) throw new Error(`Use case OG query failed: ${error.message}`)
+      if (!data) return null
       const row = data as Record<string, unknown>
 
       const str = (v: unknown) => (v == null ? "" : String(v).trim())

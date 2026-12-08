@@ -8,7 +8,7 @@ export type RelatedIndexRow = {
   card_hash: string
 }
 
-// The fields a related card renders (toRelatedCard in use-case-detail.tsx).
+// The fields a related card renders (toRelatedCard in lib/data.ts).
 export function relatedCardHash(row: UseCaseCatalogRow): string {
   const fields = [
     row.id,

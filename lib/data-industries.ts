@@ -239,7 +239,7 @@ export async function getIndustrySummaries(): Promise<IndustrySummary[]> {
 export const getCachedIndustrySummaries = unstable_cache(
   async () => getIndustrySummaries(),
   ["industries-summaries-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.useCases] },
+  { revalidate: 86400, tags: [CACHE_TAGS.useCases, CACHE_TAGS.catalog] },
 )
 
 /** The industry hub for `slug` built from that industry's published rows, or null when `rows` has none. */

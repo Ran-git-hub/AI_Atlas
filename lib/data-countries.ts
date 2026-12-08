@@ -178,7 +178,7 @@ export async function getCountrySummaries(): Promise<CountrySummary[]> {
 export const getCachedCountrySummaries = unstable_cache(
   async () => getCountrySummaries(),
   ["countries-summaries-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.useCases] },
+  { revalidate: 86400, tags: [CACHE_TAGS.useCases, CACHE_TAGS.catalog] },
 )
 
 /** The country hub for `slug` built from that country's published rows, or null when `rows` has none. */

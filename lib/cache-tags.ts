@@ -18,6 +18,7 @@ export const CACHE_TAGS = {
   blog: "blog",
   announcement: "announcement",
   hubCounts: "hub-counts",
+  catalog: "catalog",
 } as const
 
 export type CacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS]

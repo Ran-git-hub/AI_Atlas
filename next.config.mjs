@@ -55,6 +55,18 @@ const nextConfig = {
         destination: "/industries/entertainment",
         statusCode: 301,
       },
+      ...[
+        ["us", "united-states"],
+        ["usa", "united-states"],
+        ["uk", "united-kingdom"],
+        ["be", "belgium"],
+        ["european-union", "belgium"],
+        ["czech-republic", "czechia"],
+      ].map(([from, to]) => ({
+        source: `/countries/${from}`,
+        destination: `/countries/${to}`,
+        statusCode: 301,
+      })),
     ]
   },
 

@@ -5,7 +5,7 @@ import { jsonLdProps, useCasesDatasetSchema } from "@/lib/structured-data"
 
 const PAGE_TITLE = "AI Use Cases — AI Atlas"
 const PAGE_DESCRIPTION =
-  "Search and filter real-world AI deployments by organization, industry, and country/region."
+  "Search and filter real-world AI use cases by organization, industry, and country/region."
 
 // Canonical is the bare path: filter/pagination params would otherwise spawn
 // endless duplicate URLs for crawlers.

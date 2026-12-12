@@ -151,9 +151,9 @@ export function OgSiteCard({ height }: { height: number }) {
             letterSpacing: "-0.03em",
           }}
         >
-          <span style={{ whiteSpace: "nowrap" }}>Daily updates on real-world</span>
-          <span style={{ whiteSpace: "nowrap" }}>AI Signals and Use Cases</span>
-          <span style={{ whiteSpace: "nowrap" }}>worldwide</span>
+          <span style={{ whiteSpace: "nowrap" }}>Daily updates on</span>
+          <span style={{ whiteSpace: "nowrap" }}>AI signals and</span>
+          <span style={{ whiteSpace: "nowrap" }}>real-world use cases</span>
         </div>
 
         <div

@@ -61,7 +61,7 @@ export function ShareRow({
       url,
       "",
       "—",
-      "Shared from AI Atlas — real-world AI Signals and Use Cases worldwide",
+      "Shared from AI Atlas — Daily updates on AI signals and real-world use cases",
       SITE_HOME,
     ]
       .filter((line) => line !== null)

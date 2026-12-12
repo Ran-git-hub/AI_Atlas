@@ -54,7 +54,7 @@ function subtitleForHero(row: UseCaseCatalogRow): string {
   }
   const parts = [row.industry?.trim(), row.sector?.trim()].filter(Boolean)
   if (parts.length) return parts.join(" · ")
-  return "Documented AI deployment in the AI Atlas catalog."
+  return "Documented AI use case in the AI Atlas catalog."
 }
 
 function formatCardDate(value: string | null | undefined): string {
@@ -324,7 +324,7 @@ export function UseCaseDetail({
                 Related use cases
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                Similar deployments from the catalog.
+                Similar use cases from the catalog.
               </p>
 
               {relatedUseCases.length > 0 ? (
@@ -344,7 +344,7 @@ export function UseCaseDetail({
 
         <section className="mt-8 flex flex-col items-start gap-4 rounded-xl border border-slate-800 bg-[#1a1a1a] px-5 py-6 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm leading-relaxed text-slate-300">
-            Continue exploring AI deployments in the catalog.
+            Continue exploring AI use cases in the catalog.
           </p>
           <Link
             href="/use-cases"

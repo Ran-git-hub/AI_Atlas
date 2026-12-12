@@ -17,7 +17,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 
-const DEFAULT_SHARE_TITLE = "AI Atlas — real-world AI Signals and Use Cases worldwide"
+const DEFAULT_SHARE_TITLE = "AI Atlas — Daily updates on AI signals and real-world use cases"
 
 /**
  * Footer link columns, in the shape aiusecasehub.com uses: a brand block

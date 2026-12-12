@@ -13,7 +13,7 @@ const bodyPad =
 
 export const metadata = pageMetadata({
   title: "AI Use Cases By Industry — AI Atlas",
-  description: "Explore real-world AI deployments by industry across organizations and countries/regions.",
+  description: "Explore real-world AI use cases by industry across organizations and countries/regions.",
   path: "/industries",
 })
 
@@ -43,7 +43,7 @@ export default async function IndustriesPage() {
         ]}
       >
         <p>
-          Browse real-world AI deployments by industry, then jump into the full use case index for deeper filtering and source-level exploration.
+          Browse real-world AI use cases by industry, then jump into the full use case index for deeper filtering and source-level exploration.
         </p>
       </HubHero>
 

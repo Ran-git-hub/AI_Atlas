@@ -178,7 +178,7 @@ export default async function IndustryDetailPage({ params }: { params: Promise<P
         <UseCaseLinkIndex
           rows={detail.allUseCases}
           title={`All ${detail.name} use cases`}
-          description={`Every ${detail.name} deployment tracked in the catalog, A-Z.`}
+          description={`Every ${detail.name} use case tracked in the catalog, A-Z.`}
         />
 
         {sector && siblings.length > 0 ? (

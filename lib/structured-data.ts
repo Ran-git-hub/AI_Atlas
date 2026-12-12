@@ -22,7 +22,7 @@ export function siteSchema() {
         name: ORG_NAME,
         url: absoluteUrl("/"),
         description:
-          "Explore real-world AI deployments across companies, industries and countries.",
+          "Explore real-world AI use cases across companies, industries and countries.",
         publisher: { "@type": "Organization", name: ORG_NAME },
       },
     ],

@@ -18,7 +18,7 @@ export const revalidate = 86400
 
 export const metadata = pageMetadata({
   title: "Blog — AI Atlas",
-  description: "Reports and analysis on real-world AI deployments, updated regularly.",
+  description: "Reports and analysis on real-world AI use cases, updated regularly.",
   path: "/blog",
 })
 
@@ -39,7 +39,7 @@ export default async function BlogPage() {
           <div className="mt-4 w-full min-w-0 border-t border-slate-800/80 pt-4">
             <h1 className="mb-1 text-2xl font-bold text-[#f5f5f5]">AI Atlas Blog</h1>
             <p className="text-pretty text-sm text-slate-400">
-              Reports and analysis on real-world AI deployments, updated regularly.
+              Reports and analysis on real-world AI use cases, updated regularly.
             </p>
           </div>
         </div>

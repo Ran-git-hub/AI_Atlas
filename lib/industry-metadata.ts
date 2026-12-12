@@ -3,7 +3,7 @@ export type IndustryMetadata = {
 }
 
 const FALLBACK_METADATA: IndustryMetadata = {
-  shortDescription: "Real-world AI deployments tracked across organizations, countries/regions, and use cases.",
+  shortDescription: "Real-world AI use cases tracked across organizations and countries/regions.",
 }
 
 const INDUSTRY_METADATA: Record<string, IndustryMetadata> = {
@@ -14,7 +14,7 @@ const INDUSTRY_METADATA: Record<string, IndustryMetadata> = {
     shortDescription: "Industrial systems, equipment makers, and operational technology adopting AI.",
   },
   banks: {
-    shortDescription: "Banking deployments spanning automation, fraud, risk, service, and operations.",
+    shortDescription: "Banking use cases spanning automation, fraud, risk, service, and operations.",
   },
   biotechnology: {
     shortDescription: "Biotech organizations using AI across research, discovery, validation, and production.",

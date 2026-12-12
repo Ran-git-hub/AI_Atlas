@@ -186,7 +186,7 @@ function buildIndustrySummaryText({
     return `${base} Frequent examples include ${leadingCompanies}.`
   }
 
-  return `${base} New examples are added as AI Atlas collects and verifies deployments.`
+  return `${base} New examples are added as AI Atlas collects and verifies use cases.`
 }
 
 function normalizeMatchText(value: string): string {

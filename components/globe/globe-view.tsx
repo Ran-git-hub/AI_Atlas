@@ -9,6 +9,7 @@ import {
   companySearchHaystack,
   useCaseSearchHaystack,
 } from "@/lib/search-match"
+import type { SearchIndex } from "@/lib/slim-rows"
 import {
   isUseCasePendingValidation,
   useCaseDisplayName,
@@ -16,8 +17,32 @@ import {
   type UseCaseWithCoords,
 } from "@/lib/types"
 
+/**
+ * Markers carry no description texts; the search highlight reads them from the
+ * search index instead, so the index arriving never replaces the marker data.
+ */
+function markerHaystack(marker: GlobeHtmlMarkerDatum, texts: SearchIndex | null): string {
+  const id = String(marker.id)
+  return marker.kind === "company"
+    ? companySearchHaystack(marker as unknown as CompanyWithCoords, texts?.companies[id])
+    : useCaseSearchHaystack(marker as unknown as UseCaseWithCoords, texts?.useCases[id])
+}
+
 const SEA_GREEN = "#3cb371"
 const SEA_GREEN_RGB = "60, 179, 113"
+
+const COMPANY_DOT_GRADIENT =
+  "radial-gradient(circle, #22d3ee 0%, rgba(34, 211, 238, 0.8) 50%, transparent 100%)"
+const USE_CASE_DOT_GRADIENT = `radial-gradient(circle, ${SEA_GREEN} 0%, rgba(${SEA_GREEN_RGB}, 0.85) 50%, transparent 100%)`
+/**
+ * The two dots at 85% grayscale. Search dims non-matches by swapping to these
+ * rather than by CSS filter: a filter on hundreds of markers that move every
+ * frame cost ~60 ms a frame while the globe turned.
+ */
+const COMPANY_DOT_GRADIENT_DIM =
+  "radial-gradient(circle, #9ab4b8 0%, rgba(154, 180, 184, 0.8) 50%, transparent 100%)"
+const USE_CASE_DOT_GRADIENT_DIM =
+  "radial-gradient(circle, #88998f 0%, rgba(136, 153, 143, 0.85) 50%, transparent 100%)"
 
 // Dynamically import Globe to avoid SSR issues
 const Globe = dynamic(() => import("react-globe.gl"), { ssr: false })
@@ -53,6 +78,8 @@ interface GlobeViewProps {
   isPanelOpen?: boolean
   /** Debounced substring; empty = no search highlight */
   highlightSearchQuery?: string
+  /** Description texts from /api/search-index, matched by the highlight; null until loaded */
+  searchTexts?: SearchIndex | null
   /** When false, company markers ignore search dimming (full color). */
   searchScopeCompany?: boolean
   /** When false, use case markers ignore search dimming (full color). */
@@ -117,6 +144,7 @@ function mobileWebglPointStyle(
   marker: GlobeHtmlMarkerDatum,
   opts: {
     highlightSearchQuery: string
+    searchTexts: SearchIndex | null
     searchScopeCompany: boolean
     searchScopeUseCase: boolean
     selectedCompanyId: string | null
@@ -129,9 +157,7 @@ function mobileWebglPointStyle(
   const inSearchScope = isCompany
     ? opts.searchScopeCompany
     : opts.searchScopeUseCase
-  const haystack = isCompany
-    ? companySearchHaystack(marker as unknown as CompanyWithCoords)
-    : useCaseSearchHaystack(marker as unknown as UseCaseWithCoords)
+  const haystack = markerHaystack(marker, opts.searchTexts)
   const searchApplies = q.length > 0 && inSearchScope
   const isMatch = !searchApplies || haystack.includes(q)
   const selectedId = isCompany
@@ -182,6 +208,7 @@ function mobileMarkerMatchState(
   marker: GlobeHtmlMarkerDatum,
   opts: {
     highlightSearchQuery: string
+    searchTexts: SearchIndex | null
     searchScopeCompany: boolean
     searchScopeUseCase: boolean
     selectedCompanyId: string | null
@@ -191,9 +218,7 @@ function mobileMarkerMatchState(
   const q = opts.highlightSearchQuery.trim().toLowerCase()
   const isCompany = marker.kind === "company"
   const inSearchScope = isCompany ? opts.searchScopeCompany : opts.searchScopeUseCase
-  const haystack = isCompany
-    ? companySearchHaystack(marker as unknown as CompanyWithCoords)
-    : useCaseSearchHaystack(marker as unknown as UseCaseWithCoords)
+  const haystack = markerHaystack(marker, opts.searchTexts)
   const searchApplies = q.length > 0 && inSearchScope
   const isMatch = !searchApplies || haystack.includes(q)
   const selectedId = isCompany ? opts.selectedCompanyId : opts.selectedUseCaseId
@@ -258,6 +283,7 @@ export function GlobeView({
   onUseCaseClick,
   isPanelOpen = false,
   highlightSearchQuery = "",
+  searchTexts: searchTextsProp = null,
   searchScopeCompany = true,
   searchScopeUseCase = true,
   flyTo = null,
@@ -304,7 +330,10 @@ export function GlobeView({
   const [isMobileInteracting, setIsMobileInteracting] = useState(false)
   const mobileInteractionEndTimerRef = useRef<number | null>(null)
   const tooltipRef = useRef<HTMLDivElement | null>(null)
+  // Only a live query reads the texts, so their arrival restyles nothing otherwise.
+  const searchTexts = highlightSearchQuery.trim() ? searchTextsProp : null
   const highlightSearchQueryRef = useRef(highlightSearchQuery)
+  const searchTextsRef = useRef(searchTexts)
   const searchScopeCompanyRef = useRef(searchScopeCompany)
   const searchScopeUseCaseRef = useRef(searchScopeUseCase)
   const selectedCompanyIdRef = useRef<string | null>(selectedCompanyId)
@@ -540,12 +569,14 @@ export function GlobeView({
 
   useEffect(() => {
     highlightSearchQueryRef.current = highlightSearchQuery
+    searchTextsRef.current = searchTexts
     searchScopeCompanyRef.current = searchScopeCompany
     searchScopeUseCaseRef.current = searchScopeUseCase
     selectedCompanyIdRef.current = selectedCompanyId
     selectedUseCaseIdRef.current = selectedUseCaseId
   }, [
     highlightSearchQuery,
+    searchTexts,
     searchScopeCompany,
     searchScopeUseCase,
     selectedCompanyId,
@@ -617,9 +648,7 @@ export function GlobeView({
       const q = highlightSearchQueryRef.current.trim().toLowerCase()
       const isCompany = marker.kind === "company"
       const inSearchScope = isCompany ? searchScopeCompanyRef.current : searchScopeUseCaseRef.current
-      const haystack = isCompany
-        ? companySearchHaystack(marker as unknown as CompanyWithCoords)
-        : useCaseSearchHaystack(marker as unknown as UseCaseWithCoords)
+      const haystack = markerHaystack(marker, searchTextsRef.current)
       const searchApplies = q.length > 0 && inSearchScope
       const isMatch = !searchApplies || haystack.includes(q)
       const selectedId = isCompany ? selectedCompanyIdRef.current : selectedUseCaseIdRef.current
@@ -637,11 +666,16 @@ export function GlobeView({
         Date.now() - updatedTs <= 24 * 60 * 60 * 1000
       const isFarView = cameraAltitude >= FAR_VIEW_ALTITUDE
       const mobile = isMobileLikeInput
+      // Search misses are greyed by colour, not by a CSS filter (see the *_DIM gradients):
+      // these are the same rings and glows at 85% grayscale.
+      const dimmed = !mobile && searchApplies && !isMatch
+      const cyanRgb = dimmed ? "154, 180, 184" : "34, 211, 238"
+      const greenRgb = dimmed ? "136, 153, 143" : SEA_GREEN_RGB
       const cyanSelected =
-        "0 0 0 2px rgba(34, 211, 238, 0.95), 0 0 14px 4px rgba(34, 211, 238, 0.45)"
-      const greenSelected = `0 0 0 2px rgba(${SEA_GREEN_RGB}, 0.95), 0 0 14px 4px rgba(${SEA_GREEN_RGB}, 0.4)`
+        `0 0 0 2px rgba(${cyanRgb}, 0.95), 0 0 14px 4px rgba(${cyanRgb}, 0.45)`
+      const greenSelected = `0 0 0 2px rgba(${greenRgb}, 0.95), 0 0 14px 4px rgba(${greenRgb}, 0.4)`
       const dotGlow = isCompany ? (isSelected ? cyanSelected : "none") : isSelected ? greenSelected : "none"
-      const recentRing = "0 0 0 1.1px rgba(254, 249, 195, 0.78)"
+      const recentRing = `0 0 0 1.1px rgba(${dimmed ? "247, 246, 238" : "254, 249, 195"}, 0.78)`
       const baseDotShadow =
         isRecent24h ? (dotGlow === "none" ? recentRing : `${dotGlow}, ${recentRing}`) : dotGlow
       const dotShadow =
@@ -673,13 +707,16 @@ export function GlobeView({
         container.style.filter = "none"
       } else {
         container.style.opacity = searchApplies && !isMatch ? "0.22" : "1"
-        container.style.filter = searchApplies && !isMatch ? "grayscale(0.85)" : "none"
+        container.style.filter = "none"
       }
+      dot.style.background = isCompany
+        ? dimmed ? COMPANY_DOT_GRADIENT_DIM : COMPANY_DOT_GRADIENT
+        : dimmed ? USE_CASE_DOT_GRADIENT_DIM : USE_CASE_DOT_GRADIENT
       dot.style.width = dotSize
       dot.style.height = dotSize
       dot.style.boxShadow = dotShadow
       dot.style.animation = shouldPulse ? "pulse 3s ease-in-out infinite" : "none"
-      dot.style.outline = isSelected ? (isCompany ? "2px solid rgba(255,255,255,0.85)" : `2px solid rgba(${SEA_GREEN_RGB},0.9)`) : "none"
+      dot.style.outline = isSelected ? (isCompany ? "2px solid rgba(255,255,255,0.85)" : `2px solid rgba(${greenRgb},0.9)`) : "none"
       dot.style.outlineOffset = isSelected ? "4px" : "0px"
       if (mobile && isRecent24h && !isSelected) {
         dot.style.outline = "1px solid rgba(254, 249, 195, 0.65)"
@@ -1095,6 +1132,7 @@ export function GlobeView({
   }, [
     applyMarkerVisualState,
     highlightSearchQuery,
+    searchTexts,
     isMobileLikeInput,
     searchScopeCompany,
     searchScopeUseCase,
@@ -1106,6 +1144,7 @@ export function GlobeView({
   const mobileWebglStyleOpts = useMemo(
     () => ({
       highlightSearchQuery,
+      searchTexts,
       searchScopeCompany,
       searchScopeUseCase,
       selectedCompanyId,
@@ -1114,6 +1153,7 @@ export function GlobeView({
     }),
     [
       highlightSearchQuery,
+      searchTexts,
       searchScopeCompany,
       searchScopeUseCase,
       selectedCompanyId,
@@ -1156,6 +1196,7 @@ export function GlobeView({
         .map((marker) => {
           const state = mobileMarkerMatchState(marker, {
             highlightSearchQuery,
+            searchTexts,
             searchScopeCompany,
             searchScopeUseCase,
             selectedCompanyId,
@@ -1219,6 +1260,7 @@ export function GlobeView({
         .map((marker) => {
           const state = mobileMarkerMatchState(marker, {
             highlightSearchQuery,
+            searchTexts,
             searchScopeCompany,
             searchScopeUseCase,
             selectedCompanyId,
@@ -1251,6 +1293,7 @@ export function GlobeView({
       .map((marker) => {
         const state = mobileMarkerMatchState(marker, {
           highlightSearchQuery,
+          searchTexts,
           searchScopeCompany,
           searchScopeUseCase,
           selectedCompanyId,
@@ -1286,6 +1329,7 @@ export function GlobeView({
   }, [
     cameraAltitude,
     highlightSearchQuery,
+    searchTexts,
     htmlElementsData,
     isMobileLikeInput,
     searchScopeCompany,
@@ -1644,13 +1688,11 @@ export function GlobeView({
             z-index: 1;
             opacity: 1;
             filter: none;
-            transition: ${isMobileLikeInput ? "none" : "opacity 0.25s ease, filter 0.25s ease"};
+            transition: ${isMobileLikeInput ? "none" : "opacity 0.25s ease"};
           `
 
           const dot = document.createElement("div")
-          const dotGradient = isCompany
-            ? "radial-gradient(circle, #22d3ee 0%, rgba(34, 211, 238, 0.8) 50%, transparent 100%)"
-            : `radial-gradient(circle, ${SEA_GREEN} 0%, rgba(${SEA_GREEN_RGB}, 0.85) 50%, transparent 100%)`
+          const dotGradient = isCompany ? COMPANY_DOT_GRADIENT : USE_CASE_DOT_GRADIENT
           dot.style.cssText = `
             width: 9.6px;
             height: 9.6px;

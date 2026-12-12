@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, useEffect, useMemo } from "react"
+import { useState, useCallback, useEffect, useMemo, useRef } from "react"
 import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
 import { SearchBar, type UnifiedSearchHit } from "@/components/search-bar"
@@ -12,10 +12,12 @@ import { InteractionTips } from "@/components/interaction-tips"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
 import { ATLAS_SITE_TAGLINE } from "@/components/atlas-site-tagline"
 import {
-  companyMatchesQuery,
-  useCaseMatchesQuery,
+  companySearchHaystack,
+  useCaseSearchHaystack,
+  withSearchText,
 } from "@/lib/search-match"
 import { useCaseDisplayName, type CompanyWithCoords, type UseCaseWithCoords } from "@/lib/types"
+import type { SearchIndex } from "@/lib/slim-rows"
 import type { GlobeFlyTo } from "@/components/globe/globe-view"
 
 // Fixed star positions to avoid hydration mismatch
@@ -124,8 +126,69 @@ export function HomeClient({
     return () => clearTimeout(t)
   }, [searchQuery])
 
+  /**
+   * The page ships rows without their description texts (see lib/slim-rows.ts).
+   * They come from /api/search-index, a prerendered file the edge serves, when
+   * someone focuses search, types, or opens an organization. The rows themselves
+   * never change: search, the globe highlight and the panel read the texts by id.
+   * A failed request, or one whose response hasn't started within 8 s or whose
+   * body hasn't finished 30 s after that, is retried on the next of those after a
+   * 15 s pause; the Retry links skip the pause. The body's limit is loose so a
+   * slow phone still finishes it, but a stalled one doesn't hang forever.
+   */
+  const [searchIndex, setSearchIndex] = useState<SearchIndex | null>(null)
+  const [searchIndexFailed, setSearchIndexFailed] = useState(false)
+  const searchIndexStateRef = useRef<"idle" | "loading" | "loaded">("idle")
+  const searchIndexFailedAtRef = useRef(0)
+  const searchIndexControllerRef = useRef<AbortController | null>(null)
+  const requestSearchIndex = useCallback((force = false) => {
+    if (searchIndexStateRef.current !== "idle") return
+    if (!force && Date.now() - searchIndexFailedAtRef.current < 15_000) return
+    searchIndexStateRef.current = "loading"
+    setSearchIndexFailed(false)
+    const controller = new AbortController()
+    searchIndexControllerRef.current = controller
+    let timeout = setTimeout(() => controller.abort(), 8000)
+    fetch("/api/search-index", { signal: controller.signal })
+      .then((res) => {
+        clearTimeout(timeout)
+        timeout = setTimeout(() => controller.abort(), 30_000)
+        if (!res.ok) throw new Error(`search index ${res.status}`)
+        return res.json() as Promise<SearchIndex>
+      })
+      .then((index) => {
+        clearTimeout(timeout)
+        searchIndexStateRef.current = "loaded"
+        setSearchIndex(index)
+      })
+      .catch(() => {
+        clearTimeout(timeout)
+        searchIndexStateRef.current = "idle"
+        searchIndexFailedAtRef.current = Date.now()
+        setSearchIndexFailed(true)
+      })
+  }, [])
+  const retrySearchIndex = useCallback(() => requestSearchIndex(true), [requestSearchIndex])
+  useEffect(() => () => searchIndexControllerRef.current?.abort(), [])
+  const searchIndexPending = searchIndex === null && !searchIndexFailed
+  useEffect(() => {
+    if (selectedCompany) requestSearchIndex()
+  }, [selectedCompany, requestSearchIndex])
+
+  const panelCompany = useMemo(
+    () => (selectedCompany ? withSearchText(selectedCompany, searchIndex?.companies) : null),
+    [selectedCompany, searchIndex],
+  )
+
   const safeCompanies = useMemo(() => companies || [], [companies])
   const safeUseCases = useMemo(() => useCases || [], [useCases])
+  const panelUseCases = useMemo(
+    () =>
+      searchIndex
+        ? safeUseCases.map((u) => withSearchText(u, searchIndex.useCases))
+        : safeUseCases,
+    [safeUseCases, searchIndex],
+  )
 
   /**
    * `/?useCaseId=…` opens that case's panel.
@@ -140,7 +203,7 @@ export function HomeClient({
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("useCaseId")?.trim()
     if (!raw) return
-    const uc = safeUseCases.find((u) => String(u.id) === raw)
+    const uc = (useCases || []).find((u) => String(u.id) === raw)
     if (!uc) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of window.location.search after hydration; initialising state from it during render would mismatch the server HTML
     setSelectedCompany(null)
@@ -148,7 +211,7 @@ export function HomeClient({
     setSelectedUseCase(uc)
     setFlyTo({ lat: uc.lat, lng: uc.lng })
     setFlyToNonce((n) => n + 1)
-  }, [safeUseCases])
+  }, [useCases])
 
   const industryOptions = useMemo(() => {
     return Array.from(
@@ -273,6 +336,14 @@ export function HomeClient({
     }
   }, [pathname, router])
 
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      requestSearchIndex()
+      setSearchQuery(value)
+    },
+    [requestSearchIndex],
+  )
+
   const handleClearSearch = useCallback(() => {
     setSearchQuery("")
     setDebouncedSearch("")
@@ -284,12 +355,16 @@ export function HomeClient({
     const hits: UnifiedSearchHit[] = []
     if (searchIncludeCompany) {
       for (const c of filteredCompanies) {
-        if (companyMatchesQuery(c, q)) hits.push({ type: "company", item: c })
+        if (companySearchHaystack(c, searchIndex?.companies[String(c.id)]).includes(q)) {
+          hits.push({ type: "company", item: c })
+        }
       }
     }
     if (searchIncludeUseCase) {
       for (const u of displayUseCases) {
-        if (useCaseMatchesQuery(u, q)) hits.push({ type: "use_case", item: u })
+        if (useCaseSearchHaystack(u, searchIndex?.useCases[String(u.id)]).includes(q)) {
+          hits.push({ type: "use_case", item: u })
+        }
       }
     }
     hits.sort((a, b) => {
@@ -304,12 +379,14 @@ export function HomeClient({
     debouncedSearch,
     filteredCompanies,
     displayUseCases,
+    searchIndex,
     searchIncludeCompany,
     searchIncludeUseCase,
   ])
 
+  // Until the index lands, a word found only in a description would read as a miss.
   const showSearchNoResults =
-    debouncedSearch.length > 0 && searchResults.length === 0
+    debouncedSearch.length > 0 && searchResults.length === 0 && !searchIndexPending
 
   const handleSearchSelectHit = useCallback((hit: UnifiedSearchHit) => {
     if (hit.type === "company") {
@@ -437,10 +514,13 @@ export function HomeClient({
       {/* Search bar */}
       <SearchBar
         value={searchQuery}
-        onChange={setSearchQuery}
+        onChange={handleSearchChange}
+        onFocus={() => requestSearchIndex()}
         onClear={handleClearSearch}
         results={searchResults}
         showNoResults={showSearchNoResults}
+        resultsLoading={debouncedSearch.length > 0 && searchIndexPending}
+        onRetrySearch={searchIndexFailed ? retrySearchIndex : undefined}
         onSelectHit={handleSearchSelectHit}
         includeCompany={searchIncludeCompany}
         includeUseCase={searchIncludeUseCase}
@@ -464,6 +544,7 @@ export function HomeClient({
           onUseCaseClick={handleUseCaseClick}
           isPanelOpen={detailOpen}
           highlightSearchQuery={debouncedSearch}
+          searchTexts={searchIndex}
           searchScopeCompany={searchIncludeCompany}
           searchScopeUseCase={searchIncludeUseCase}
           flyTo={flyTo}
@@ -513,10 +594,12 @@ export function HomeClient({
       <AtlasSiteFooter latestDataUpdateCet={latestDataUpdateCet} layout="fixed" />
 
       {/* Company detail panel */}
-      {selectedCompany && (
+      {panelCompany && (
         <CompanyDetailPanel
-          company={selectedCompany}
-          useCases={safeUseCases}
+          company={panelCompany}
+          descriptionPending={searchIndexPending}
+          onRetryDescription={searchIndexFailed ? retrySearchIndex : undefined}
+          useCases={panelUseCases}
           onClose={handleClosePanel}
           onRelatedUseCaseClick={handleOpenUseCaseFromCompanyPanel}
         />

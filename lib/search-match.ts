@@ -7,11 +7,14 @@ function norm(s: string | null | undefined): string {
     .trim()
 }
 
-/** Lowercased haystack for company search (substring match). */
-export function companySearchHaystack(c: CompanyWithCoords): string {
+/**
+ * Lowercased haystack for company search (substring match). `description`
+ * stands in for c.description when the row was shipped without it.
+ */
+export function companySearchHaystack(c: CompanyWithCoords, description?: string): string {
   return [
     c.name,
-    c.description,
+    description ?? c.description,
     c.industry,
     c.city,
     c.headquarters_country,
@@ -21,11 +24,11 @@ export function companySearchHaystack(c: CompanyWithCoords): string {
     .join(" ")
 }
 
-/** Lowercased haystack for use case search (substring match). */
-export function useCaseSearchHaystack(u: UseCaseWithCoords): string {
+/** Lowercased haystack for use case search (substring match); `description` as above. */
+export function useCaseSearchHaystack(u: UseCaseWithCoords, description?: string): string {
   const parts = [
     useCaseDisplayName(u),
-    u.description,
+    description ?? u.description,
     u.sector,
     u.industry,
     u.city,
@@ -56,4 +59,17 @@ export function useCaseMatchesQuery(
 ): boolean {
   if (!queryLower) return true
   return useCaseSearchHaystack(u).includes(queryLower)
+}
+
+/**
+ * The row with its description from /api/search-index. The home page ships rows
+ * without descriptions; this rebuilds what search matched before, for one check,
+ * without replacing the rows the globe draws from.
+ */
+export function withSearchText<T extends { id: string | number; description?: string | null }>(
+  row: T,
+  texts: Record<string, string> | null | undefined,
+): T {
+  const text = texts?.[String(row.id)]
+  return text ? { ...row, description: text } : row
 }

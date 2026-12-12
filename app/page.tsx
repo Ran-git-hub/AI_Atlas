@@ -4,6 +4,7 @@ import {
   getCachedLatestAtlasDataUpdateCetDisplay,
 } from "@/lib/data"
 import { HomeClient } from "@/components/home-client"
+import { slimHomeCompany, slimHomeUseCase } from "@/lib/slim-rows"
 
 /**
  * Prerendered, like /news and the hub pages.
@@ -15,8 +16,9 @@ import { HomeClient } from "@/components/home-client"
  * hydration anyway, so it now reads the query string itself - the same thing it
  * already does to clear the parameter when the panel closes.
  *
- * The timer is a backstop; the pipeline's revalidateTag on CACHE_TAGS.useCases
- * is what publishes an edit. See lib/cache-tags.ts.
+ * The timer is a backstop. What publishes an edit is the row-event flush
+ * (lib/cache-events.ts), which purges CACHE_TAGS.catalog whenever a
+ * published row changes. See lib/cache-tags.ts.
  */
 export const revalidate = 86400
 
@@ -29,8 +31,8 @@ export default async function Home() {
 
   return (
     <HomeClient
-      companies={companies}
-      useCases={useCases}
+      companies={companies.map(slimHomeCompany)}
+      useCases={useCases.map(slimHomeUseCase)}
       latestDataUpdateCet={latestDataUpdateCet}
     />
   )

@@ -34,9 +34,15 @@ function relatedUseCasesForCompany(
   })
 }
 
-function useCaseSummaryText(u: UseCaseWithCoords): string {
+function useCaseSummaryText(
+  u: UseCaseWithCoords,
+  textsState: "pending" | "failed" | "ready",
+): string {
   const d = u.description?.trim()
-  return d || "—"
+  if (d) return d
+  if (textsState === "pending") return "Loading…"
+  if (textsState === "failed") return "Couldn't load the summary."
+  return "—"
 }
 
 function formatCompanyDateEn(iso: string): string {
@@ -54,6 +60,10 @@ function useCaseUpdatedFooterLine(u: UseCaseWithCoords): string | null {
 
 interface CompanyDetailPanelProps {
   company: CompanyWithCoords
+  /** The description is still on its way from /api/search-index. */
+  descriptionPending?: boolean
+  /** Set when loading the description failed; retries the request. */
+  onRetryDescription?: () => void
   /** Full catalog (not globe-filtered) so the panel lists every case for this organization. */
   useCases: UseCaseWithCoords[]
   onClose: () => void
@@ -62,6 +72,8 @@ interface CompanyDetailPanelProps {
 
 export function CompanyDetailPanel({
   company,
+  descriptionPending = false,
+  onRetryDescription,
   useCases,
   onClose,
   onRelatedUseCaseClick,
@@ -152,12 +164,33 @@ export function CompanyDetailPanel({
           </div>
 
           {/* Description */}
-          <div className="space-y-2">
-            <h4 className="text-sm font-medium text-slate-500 uppercase tracking-wider">About</h4>
-            <p className="text-slate-300 text-sm leading-relaxed">
-              {company.description}
-            </p>
-          </div>
+          {company.description?.trim() ? (
+            <div className="space-y-2">
+              <h4 className="text-sm font-medium text-slate-500 uppercase tracking-wider">About</h4>
+              <p className="text-slate-300 text-sm leading-relaxed">
+                {company.description}
+              </p>
+            </div>
+          ) : descriptionPending ? (
+            <div className="space-y-2" aria-busy="true">
+              <h4 className="text-sm font-medium text-slate-500 uppercase tracking-wider">About</h4>
+              <p className="text-slate-500 text-sm leading-relaxed animate-pulse">Loading…</p>
+            </div>
+          ) : onRetryDescription ? (
+            <div className="space-y-2">
+              <h4 className="text-sm font-medium text-slate-500 uppercase tracking-wider">About</h4>
+              <p className="text-slate-500 text-sm leading-relaxed">
+                Couldn&apos;t load the description.{" "}
+                <button
+                  type="button"
+                  onClick={onRetryDescription}
+                  className="text-slate-300 underline underline-offset-2 hover:text-white"
+                >
+                  Retry
+                </button>
+              </p>
+            </div>
+          ) : null}
 
           {/* Related use cases (newest first by updated_at, else created_at) */}
           <div className="space-y-3">
@@ -194,7 +227,10 @@ export function CompanyDetailPanel({
                         <StatusBadge kind="pending" className="mt-1.5" />
                       ) : null}
                       <span className="mt-1.5 block text-sm leading-relaxed text-slate-400">
-                        {useCaseSummaryText(uc)}
+                        {useCaseSummaryText(
+                          uc,
+                          descriptionPending ? "pending" : onRetryDescription ? "failed" : "ready",
+                        )}
                       </span>
                       {dateLine ? (
                         <span className="mt-2 block text-xs text-slate-600">{dateLine}</span>

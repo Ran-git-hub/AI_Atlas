@@ -2,6 +2,7 @@ import { getCachedUseCasesCatalogRows, getCachedLatestAtlasDataUpdateCetDisplay 
 import { UseCasesTableFromUrl } from "@/components/use-cases/use-cases-table-from-url"
 import { pageMetadata } from "@/lib/page-metadata"
 import { jsonLdProps, useCasesDatasetSchema } from "@/lib/structured-data"
+import { slimCatalogRow } from "@/lib/slim-rows"
 
 const PAGE_TITLE = "AI Use Cases — AI Atlas"
 const PAGE_DESCRIPTION =
@@ -26,8 +27,9 @@ export const metadata = pageMetadata({
  * component that owns all of it, and UseCasesTableFromUrl now reads the query
  * string in the browser.
  *
- * The timer is a backstop; the pipeline's revalidateTag on CACHE_TAGS.useCases
- * is what publishes an edit. See lib/cache-tags.ts.
+ * The timer is a backstop. What publishes an edit is the row-event flush
+ * (lib/cache-events.ts), which purges CACHE_TAGS.catalog whenever a
+ * published row changes. See lib/cache-tags.ts.
  */
 export const revalidate = 86400
 
@@ -45,7 +47,7 @@ export default async function UseCasesPage() {
         )}
       />
       <div className="mx-auto max-w-7xl p-4 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]">
-        <UseCasesTableFromUrl rows={rows} latestDataUpdateCet={latestDataUpdateCet} />
+        <UseCasesTableFromUrl rows={rows.map(slimCatalogRow)} latestDataUpdateCet={latestDataUpdateCet} />
       </div>
     </main>
   )

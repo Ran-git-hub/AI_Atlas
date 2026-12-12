@@ -1010,7 +1010,7 @@ export async function getPublishedUseCaseCardsByIds(
 /** The uncached body of getCachedBlogPostCards, also read by scripts/check-page-fingerprints.mjs. */
 export const buildBlogPostCards = getPublishedUseCaseCardsByIds
 
-// 1 day like the blog caches the page already reads; 15 days here would buy nothing until the DB purge switch.
+// 15 days like the blog caches the page already reads; the row-event flush purges blogPostTag when a listed case changes.
 export async function getCachedBlogPostCards(
   slug: string,
   ids: string[]
@@ -1021,7 +1021,7 @@ export async function getCachedBlogPostCards(
     () => buildBlogPostCards(sortedIds),
     ["blog-post-cards-v1", slug, ...sortedIds],
     {
-      revalidate: 86400,
+      revalidate: DETAIL_REVALIDATE_SECONDS,
       tags: [blogPostTag(slug), CACHE_TAGS.useCases, CACHE_TAGS.companies],
     },
   )()

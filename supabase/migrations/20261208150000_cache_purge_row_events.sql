@@ -19,12 +19,15 @@
 -- company, related cases, blog posts) and acks them. The jsonb old/new shapes are
 -- fixed by lib/cache-events.ts.
 --
--- Flush timing: events are sent once writes have been quiet for 2 minutes, or
--- after 30 minutes of a steady stream. The remaining pending tags (news) keep the
--- windows they have in production today (20261024085152): 10 minutes quiet or 60
--- minutes at most, because agents write one row every 1-2 minutes. The job runs
--- every 2 minutes (it had been inactive since 2026-10-24, which is why changes
--- never reached the site).
+-- Flush timing: events are sent once writes have been quiet for 10 minutes, or
+-- after 30 minutes of a steady stream. Reviewing a case takes longer than 2
+-- minutes, so a shorter quiet window sent one batch per approval; 10 minutes
+-- folds a review session into one batch. The remaining pending tags (news) keep
+-- the windows they have in production today (20261024085152): 10 minutes quiet
+-- or 60 minutes at most, because agents write one row every 1-2 minutes. The job
+-- runs every 5 minutes, so a change reaches the site 10-15 minutes after writes
+-- stop (it had been inactive since 2026-10-24, which is why changes never
+-- reached the site).
 --
 -- Stale whole-site tags that piled up in cache_purge.pending while the job was
 -- off are discarded: sending 'use-cases' or 'companies' now would purge the
@@ -196,7 +199,7 @@ BEGIN
   SELECT EXISTS (
     SELECT 1 FROM cache_purge.events
     WHERE claimed_at IS NULL OR claimed_at < now() - interval '10 minutes'
-    HAVING max(created_at) < now() - interval '2 minutes'
+    HAVING max(created_at) < now() - interval '10 minutes'
         OR min(created_at) < now() - interval '30 minutes'
   ) INTO events_ready;
 
@@ -253,7 +256,7 @@ REVOKE ALL ON FUNCTION cache_purge.flush() FROM PUBLIC, anon, authenticated;
 
 SELECT cron.alter_job(
   job_id := (SELECT jobid FROM cron.job WHERE jobname = 'ai-atlas-cache-purge'),
-  schedule := '*/2 * * * *',
+  schedule := '*/5 * * * *',
   active := true
 );
 

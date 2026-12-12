@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache"
 import { cache } from "react"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { CACHE_TAGS } from "@/lib/cache-tags"
+import { CACHE_TAGS, DETAIL_REVALIDATE_SECONDS } from "@/lib/cache-tags"
 import { createClient } from "@/lib/supabase/server"
 import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import { normalizeWeeklyReportContent } from "@/lib/normalize-weekly-report-content"
@@ -220,7 +220,7 @@ const getCachedBlogListItems = unstable_cache(
     return fetchBlogListItems(supabase)
   },
   ["blog-posts-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.blog] },
+  { revalidate: DETAIL_REVALIDATE_SECONDS, tags: [CACHE_TAGS.blog] },
 )
 
 export async function getBlogPosts(): Promise<BlogPostListItem[]> {
@@ -258,7 +258,7 @@ const getCachedBlogRelatedItems = unstable_cache(
     return fetchBlogRelatedItems(supabase)
   },
   ["blog-posts-related-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.blog] },
+  { revalidate: DETAIL_REVALIDATE_SECONDS, tags: [CACHE_TAGS.blog] },
 )
 
 export async function getBlogPostsWithRelatedCaseIds(): Promise<BlogPostRelatedItem[]> {
@@ -283,7 +283,7 @@ const getCachedBlogRowBySlug = unstable_cache(
     return fetchBlogRowBySlug(supabase, slugNorm)
   },
   ["blog-post-by-slug-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.blog] },
+  { revalidate: DETAIL_REVALIDATE_SECONDS, tags: [CACHE_TAGS.blog] },
 )
 
 async function loadBlogPostBySlug(slug: string): Promise<BlogPost | null> {

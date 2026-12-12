@@ -19,7 +19,7 @@ import { formatAtlasDate, formatAtlasDateRange } from "@/lib/format-date"
 export async function generateStaticParams() {
   return []
 }
-export const revalidate = 86400
+export const revalidate = 1296000
 
 const blogShellPad =
   "mx-auto max-w-7xl p-4 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]"

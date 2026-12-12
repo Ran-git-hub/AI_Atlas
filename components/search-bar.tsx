@@ -28,6 +28,8 @@ export interface SearchBarProps {
   onClear: () => void
   results: UnifiedSearchHit[]
   showNoResults: boolean
+  /** No hits yet, but the search data is still loading. */
+  resultsLoading?: boolean
   onSelectHit: (hit: UnifiedSearchHit) => void
   includeCompany: boolean
   includeUseCase: boolean
@@ -80,6 +82,7 @@ export function SearchBar({
   onClear,
   results,
   showNoResults,
+  resultsLoading = false,
   onSelectHit,
   includeCompany,
   includeUseCase,
@@ -398,6 +401,10 @@ export function SearchBar({
                             )
                           })}
                         </>
+                      ) : results.length === 0 && resultsLoading ? (
+                        <div className="px-4 py-3 text-sm text-slate-400" aria-busy="true">
+                          Searching…
+                        </div>
                       ) : showNoResults ? (
                         <div className="px-4 py-3 text-sm text-slate-400">
                           No matching organizations or use cases.

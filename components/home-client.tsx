@@ -130,7 +130,8 @@ export function HomeClient({
    * They come from /api/search-index, a prerendered file the edge serves, when
    * someone focuses search, types, or opens an organization. The rows themselves
    * never change: search, the globe highlight and the panel read the texts by id.
-   * A failed request is retried on the next of those, not given up for the visit.
+   * A failed or stalled request (8 s) is retried on the next of those, not given
+   * up for the visit.
    */
   const [searchIndex, setSearchIndex] = useState<SearchIndex | null>(null)
   const [searchIndexFailed, setSearchIndexFailed] = useState(false)
@@ -139,7 +140,7 @@ export function HomeClient({
     if (searchIndexStateRef.current !== "idle") return
     searchIndexStateRef.current = "loading"
     setSearchIndexFailed(false)
-    fetch("/api/search-index")
+    fetch("/api/search-index", { signal: AbortSignal.timeout(8000) })
       .then((res) => {
         if (!res.ok) throw new Error(`search index ${res.status}`)
         return res.json() as Promise<SearchIndex>
@@ -496,6 +497,7 @@ export function HomeClient({
         onClear={handleClearSearch}
         results={searchResults}
         showNoResults={showSearchNoResults}
+        resultsLoading={debouncedSearch.length > 0 && searchIndexPending}
         onSelectHit={handleSearchSelectHit}
         includeCompany={searchIncludeCompany}
         includeUseCase={searchIncludeUseCase}

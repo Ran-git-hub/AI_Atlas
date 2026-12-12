@@ -8,7 +8,6 @@ import type { GlobeMethods } from "react-globe.gl"
 import {
   companySearchHaystack,
   useCaseSearchHaystack,
-  withSearchText,
 } from "@/lib/search-match"
 import type { SearchIndex } from "@/lib/slim-rows"
 import {
@@ -23,9 +22,10 @@ import {
  * search index instead, so the index arriving never replaces the marker data.
  */
 function markerHaystack(marker: GlobeHtmlMarkerDatum, texts: SearchIndex | null): string {
+  const id = String(marker.id)
   return marker.kind === "company"
-    ? companySearchHaystack(withSearchText(marker as unknown as CompanyWithCoords, texts?.companies))
-    : useCaseSearchHaystack(withSearchText(marker as unknown as UseCaseWithCoords, texts?.useCases))
+    ? companySearchHaystack(marker as unknown as CompanyWithCoords, texts?.companies[id])
+    : useCaseSearchHaystack(marker as unknown as UseCaseWithCoords, texts?.useCases[id])
 }
 
 const SEA_GREEN = "#3cb371"

@@ -3,7 +3,6 @@ import { Geist, Geist_Mono } from 'next/font/google'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { ClientAnalytics } from '@/components/client-analytics'
 import { AnnouncementBar } from '@/components/announcement-bar'
-import { getCachedAnnouncementContent } from '@/lib/data-announcement'
 import { jsonLdProps, siteSchema } from '@/lib/structured-data'
 import './globals.css'
 
@@ -57,17 +56,16 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 }
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const announcement = await getCachedAnnouncementContent()
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="font-sans antialiased" suppressHydrationWarning>
         <script {...jsonLdProps(siteSchema())} />
-        <AnnouncementBar content={announcement} />
+        <AnnouncementBar />
         {children}
         <ClientAnalytics />
         <SpeedInsights />

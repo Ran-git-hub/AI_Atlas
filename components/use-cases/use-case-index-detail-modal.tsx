@@ -376,7 +376,7 @@ export function UseCaseIndexDetailModal({
           <aside className="min-h-0 border-t border-[#2f2f2f] bg-black/15 p-4 lg:overflow-y-auto lg:border-t-0 lg:border-l">
             <h4 className="text-sm font-semibold text-white">Related use cases</h4>
             <p className="mt-1 text-xs leading-relaxed text-[#8a8a8a]">
-              Similar deployments from the catalog.
+              Similar use cases from the catalog.
             </p>
             {relatedUseCases.length > 0 ? (
               <div className="mt-4 space-y-3">

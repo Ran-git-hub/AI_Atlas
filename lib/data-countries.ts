@@ -163,7 +163,7 @@ function buildCountrySummaryText({
     return `${base} Frequent examples include ${leadingCompanies}.`
   }
 
-  return `${base} New examples are added as AI Atlas collects and verifies deployments.`
+  return `${base} New examples are added as AI Atlas collects and verifies use cases.`
 }
 
 export async function getCountrySummaries(): Promise<CountrySummary[]> {

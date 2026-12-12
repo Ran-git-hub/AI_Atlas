@@ -14,7 +14,7 @@ const INDUSTRY_METADATA: Record<string, IndustryMetadata> = {
     shortDescription: "Industrial systems, equipment makers, and operational technology adopting AI.",
   },
   banks: {
-    shortDescription: "Banking deployments spanning automation, fraud, risk, service, and operations.",
+    shortDescription: "Banking use cases spanning automation, fraud, risk, service, and operations.",
   },
   biotechnology: {
     shortDescription: "Biotech organizations using AI across research, discovery, validation, and production.",

@@ -147,7 +147,7 @@ export default async function CountryDetailPage({ params }: { params: Promise<Pa
         <UseCaseLinkIndex
           rows={detail.allUseCases}
           title={`All ${detail.name} use cases`}
-          description={`Every ${detail.name} deployment tracked in the catalog, A-Z.`}
+          description={`Every ${detail.name} use case tracked in the catalog, A-Z.`}
           meta="industry"
         />
       </div>

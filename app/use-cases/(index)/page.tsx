@@ -2,6 +2,7 @@ import { getCachedUseCasesCatalogRows, getCachedLatestAtlasDataUpdateCetDisplay 
 import { UseCasesTableFromUrl } from "@/components/use-cases/use-cases-table-from-url"
 import { pageMetadata } from "@/lib/page-metadata"
 import { jsonLdProps, useCasesDatasetSchema } from "@/lib/structured-data"
+import { slimCatalogRow } from "@/lib/slim-rows"
 
 const PAGE_TITLE = "AI Use Cases — AI Atlas"
 const PAGE_DESCRIPTION =
@@ -46,7 +47,7 @@ export default async function UseCasesPage() {
         )}
       />
       <div className="mx-auto max-w-7xl p-4 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]">
-        <UseCasesTableFromUrl rows={rows} latestDataUpdateCet={latestDataUpdateCet} />
+        <UseCasesTableFromUrl rows={rows.map(slimCatalogRow)} latestDataUpdateCet={latestDataUpdateCet} />
       </div>
     </main>
   )

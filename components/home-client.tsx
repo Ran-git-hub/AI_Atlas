@@ -15,6 +15,7 @@ import {
   useCaseMatchesQuery,
 } from "@/lib/search-match"
 import { useCaseDisplayName, type CompanyWithCoords, type UseCaseWithCoords } from "@/lib/types"
+import type { SearchIndex } from "@/lib/slim-rows"
 import type { GlobeFlyTo } from "@/components/globe/globe-view"
 
 // Fixed star positions to avoid hydration mismatch
@@ -71,6 +72,20 @@ const STAR_POSITIONS = [
   { left: 67.2, top: 91.6, opacity: 0.8, delay: 0.2, duration: 2.6 },
 ]
 
+/**
+ * The page ships rows without their description texts (see lib/slim-rows.ts).
+ * They come from /api/search-index, a prerendered file the edge serves, the
+ * first time someone searches or opens an organization. One request per page
+ * load at most; until it lands, search matches every other field.
+ */
+function withDescriptions<T extends { id: string; description?: string | null }>(
+  rows: T[],
+  texts: Record<string, string> | undefined,
+): T[] {
+  if (!texts) return rows
+  return rows.map((row) => (texts[row.id] ? { ...row, description: texts[row.id] } : row))
+}
+
 // Dynamic import for Globe to avoid SSR issues
 const GlobeView = dynamic(
   () => import("@/components/globe/globe-view").then((mod) => mod.GlobeView),
@@ -123,8 +138,33 @@ export function HomeClient({
     return () => clearTimeout(t)
   }, [searchQuery])
 
-  const safeCompanies = useMemo(() => companies || [], [companies])
-  const safeUseCases = useMemo(() => useCases || [], [useCases])
+  const [searchIndex, setSearchIndex] = useState<SearchIndex | null>(null)
+  const [searchIndexRequested, setSearchIndexRequested] = useState(false)
+  const requestSearchIndex = useCallback(() => setSearchIndexRequested(true), [])
+  // An open organization panel shows its description, so it needs the index too.
+  const wantSearchIndex = searchIndexRequested || selectedCompany !== null
+  useEffect(() => {
+    if (!wantSearchIndex || searchIndex) return
+    let cancelled = false
+    fetch("/api/search-index")
+      .then((res) => (res.ok ? (res.json() as Promise<SearchIndex>) : null))
+      .then((index) => {
+        if (!cancelled && index) setSearchIndex(index)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [wantSearchIndex, searchIndex])
+
+  const safeCompanies = useMemo(
+    () => withDescriptions(companies || [], searchIndex?.companies),
+    [companies, searchIndex],
+  )
+  const safeUseCases = useMemo(
+    () => withDescriptions(useCases || [], searchIndex?.useCases),
+    [useCases, searchIndex],
+  )
 
   /**
    * `/?useCaseId=…` opens that case's panel.
@@ -139,7 +179,7 @@ export function HomeClient({
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("useCaseId")?.trim()
     if (!raw) return
-    const uc = safeUseCases.find((u) => String(u.id) === raw)
+    const uc = (useCases || []).find((u) => String(u.id) === raw)
     if (!uc) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of window.location.search after hydration; initialising state from it during render would mismatch the server HTML
     setSelectedCompany(null)
@@ -147,7 +187,7 @@ export function HomeClient({
     setSelectedUseCase(uc)
     setFlyTo({ lat: uc.lat, lng: uc.lng })
     setFlyToNonce((n) => n + 1)
-  }, [safeUseCases])
+  }, [useCases])
 
   const industryOptions = useMemo(() => {
     return Array.from(
@@ -271,6 +311,14 @@ export function HomeClient({
       router.replace(pathname, { scroll: false })
     }
   }, [pathname, router])
+
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      requestSearchIndex()
+      setSearchQuery(value)
+    },
+    [requestSearchIndex],
+  )
 
   const handleClearSearch = useCallback(() => {
     setSearchQuery("")
@@ -435,7 +483,7 @@ export function HomeClient({
       {/* Search bar */}
       <SearchBar
         value={searchQuery}
-        onChange={setSearchQuery}
+        onChange={handleSearchChange}
         onClear={handleClearSearch}
         results={searchResults}
         showNoResults={showSearchNoResults}
@@ -513,7 +561,11 @@ export function HomeClient({
       {/* Company detail panel */}
       {selectedCompany && (
         <CompanyDetailPanel
-          company={selectedCompany}
+          company={
+            searchIndex?.companies[selectedCompany.id]
+              ? { ...selectedCompany, description: searchIndex.companies[selectedCompany.id] }
+              : selectedCompany
+          }
           useCases={safeUseCases}
           onClose={handleClosePanel}
           onRelatedUseCaseClick={handleOpenUseCaseFromCompanyPanel}

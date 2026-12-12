@@ -3,7 +3,7 @@ export interface Company {
   id: string
   status?: "pending" | "published" | "archived" | string | null
   name: string
-  description: string
+  description?: string | null
   industry: string
   website_url: string
   logo_url: string

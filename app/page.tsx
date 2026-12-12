@@ -4,6 +4,7 @@ import {
   getCachedLatestAtlasDataUpdateCetDisplay,
 } from "@/lib/data"
 import { HomeClient } from "@/components/home-client"
+import { slimHomeCompany, slimHomeUseCase } from "@/lib/slim-rows"
 
 /**
  * Prerendered, like /news and the hub pages.
@@ -30,8 +31,8 @@ export default async function Home() {
 
   return (
     <HomeClient
-      companies={companies}
-      useCases={useCases}
+      companies={companies.map(slimHomeCompany)}
+      useCases={useCases.map(slimHomeUseCase)}
       latestDataUpdateCet={latestDataUpdateCet}
     />
   )

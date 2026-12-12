@@ -130,18 +130,24 @@ export function HomeClient({
    * They come from /api/search-index, a prerendered file the edge serves, when
    * someone focuses search, types, or opens an organization. The rows themselves
    * never change: search, the globe highlight and the panel read the texts by id.
-   * A failed or stalled request (8 s) is retried on the next of those, not given
-   * up for the visit.
+   * A failed request, or one whose response hasn't started within 8 s, is
+   * retried on the next of those after a 15 s pause; the panel's Retry skips the
+   * pause. The body itself has no time limit, so a slow phone still finishes it.
    */
   const [searchIndex, setSearchIndex] = useState<SearchIndex | null>(null)
   const [searchIndexFailed, setSearchIndexFailed] = useState(false)
   const searchIndexStateRef = useRef<"idle" | "loading" | "loaded">("idle")
-  const requestSearchIndex = useCallback(() => {
+  const searchIndexFailedAtRef = useRef(0)
+  const requestSearchIndex = useCallback((force = false) => {
     if (searchIndexStateRef.current !== "idle") return
+    if (!force && Date.now() - searchIndexFailedAtRef.current < 15_000) return
     searchIndexStateRef.current = "loading"
     setSearchIndexFailed(false)
-    fetch("/api/search-index", { signal: AbortSignal.timeout(8000) })
+    const controller = new AbortController()
+    const headersTimeout = setTimeout(() => controller.abort(), 8000)
+    fetch("/api/search-index", { signal: controller.signal })
       .then((res) => {
+        clearTimeout(headersTimeout)
         if (!res.ok) throw new Error(`search index ${res.status}`)
         return res.json() as Promise<SearchIndex>
       })
@@ -150,14 +156,22 @@ export function HomeClient({
         setSearchIndex(index)
       })
       .catch(() => {
+        clearTimeout(headersTimeout)
         searchIndexStateRef.current = "idle"
+        searchIndexFailedAtRef.current = Date.now()
         setSearchIndexFailed(true)
       })
   }, [])
+  const retrySearchIndex = useCallback(() => requestSearchIndex(true), [requestSearchIndex])
   const searchIndexPending = searchIndex === null && !searchIndexFailed
   useEffect(() => {
     if (selectedCompany) requestSearchIndex()
   }, [selectedCompany, requestSearchIndex])
+
+  const panelCompany = useMemo(
+    () => (selectedCompany ? withSearchText(selectedCompany, searchIndex?.companies) : null),
+    [selectedCompany, searchIndex],
+  )
 
   const safeCompanies = useMemo(() => companies || [], [companies])
   const safeUseCases = useMemo(() => useCases || [], [useCases])
@@ -493,7 +507,7 @@ export function HomeClient({
       <SearchBar
         value={searchQuery}
         onChange={handleSearchChange}
-        onFocus={requestSearchIndex}
+        onFocus={() => requestSearchIndex()}
         onClear={handleClearSearch}
         results={searchResults}
         showNoResults={showSearchNoResults}
@@ -571,11 +585,11 @@ export function HomeClient({
       <AtlasSiteFooter latestDataUpdateCet={latestDataUpdateCet} layout="fixed" />
 
       {/* Company detail panel */}
-      {selectedCompany && (
+      {panelCompany && (
         <CompanyDetailPanel
-          company={withSearchText(selectedCompany, searchIndex?.companies)}
+          company={panelCompany}
           descriptionPending={searchIndexPending}
-          onRetryDescription={searchIndexFailed ? requestSearchIndex : undefined}
+          onRetryDescription={searchIndexFailed ? retrySearchIndex : undefined}
           useCases={panelUseCases}
           onClose={handleClosePanel}
           onRelatedUseCaseClick={handleOpenUseCaseFromCompanyPanel}

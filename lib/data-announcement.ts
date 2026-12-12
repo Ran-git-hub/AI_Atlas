@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache"
 import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import { createClient } from "@/lib/supabase/server"
-import { CACHE_TAGS } from "@/lib/cache-tags"
+import { CACHE_TAGS, DETAIL_REVALIDATE_SECONDS } from "@/lib/cache-tags"
 
 const TABLE = "AI_Atlas_Announcements" as const
 const ROW_ID = 1
@@ -33,15 +33,17 @@ export async function getAnnouncementContent(): Promise<string> {
 }
 
 /**
- * The announcement bar sits in the root layout, so this is read once per page
- * load across the whole site - it was the busiest query on the project. It
- * changes a handful of times a month, and updateAnnouncementContent purges the
- * tag, so the timer is only a backstop for a row edited straight in Supabase.
+ * The root layout reads this into every page's HTML. It changes a handful of
+ * times a month, and the admin PATCH purges the tag, so the timer is only a
+ * backstop for a row edited straight in Supabase. Every prerendered page reads
+ * it, so that purge regenerates each page on its next visit - roughly the cost
+ * of a deploy per saved announcement.
  */
 export const getCachedAnnouncementContent = unstable_cache(
   async () => getAnnouncementContent(),
   ["announcement-v1"],
-  { revalidate: 86400, tags: [CACHE_TAGS.announcement] },
+  // The root layout reads this, so its timer caps every page's revalidate; at 1 day it would pull the 15-day detail pages down to 1 day.
+  { revalidate: DETAIL_REVALIDATE_SECONDS, tags: [CACHE_TAGS.announcement] },
 )
 
 export async function updateAnnouncementContent(

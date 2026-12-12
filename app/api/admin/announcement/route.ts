@@ -16,8 +16,8 @@ export async function PATCH(request: Request) {
 
   const content = typeof body.content === "string" ? body.content : ""
   const result = await updateAnnouncementContent(content)
-  // GET /api/announcement is cached now, so without this a saved announcement
-  // would wait out the 24h backstop before the site showed it.
+  // Every page carries the announcement in its HTML and GET /api/announcement is
+  // cached, so without this a saved announcement would wait out the backstop.
   if (result.ok) revalidateTag(CACHE_TAGS.announcement, CACHE_TAG_LIFE)
   return NextResponse.json(result, { status: result.ok ? 200 : 500 })
 }

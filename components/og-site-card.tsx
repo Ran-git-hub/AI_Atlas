@@ -145,14 +145,15 @@ export function OgSiteCard({ height }: { height: number }) {
           style={{
             display: "flex",
             flexDirection: "column",
-            fontSize: "76px",
+            fontSize: "64px",
             fontWeight: 700,
             lineHeight: 1.05,
             letterSpacing: "-0.03em",
           }}
         >
-          <span style={{ whiteSpace: "nowrap" }}>Real-world AI Signals</span>
-          <span style={{ whiteSpace: "nowrap" }}>and Use Cases worldwide</span>
+          <span style={{ whiteSpace: "nowrap" }}>Daily updates on real-world</span>
+          <span style={{ whiteSpace: "nowrap" }}>AI Signals and Use Cases</span>
+          <span style={{ whiteSpace: "nowrap" }}>worldwide</span>
         </div>
 
         <div
@@ -175,10 +176,10 @@ export function OgSiteCard({ height }: { height: number }) {
             marginTop: "22px",
           }}
         >
-          <Pillar text={`${USE_CASE_COUNT_LABEL} validated AI use cases`} />
-          <Pillar text="Daily AI news, de-noised" />
-          <Pillar text="Industry explorer & reports" />
-          <Pillar text="Insights worth knowing" />
+          <Pillar text="Daily AI Signals, de-noised" />
+          <Pillar text={`${USE_CASE_COUNT_LABEL} validated AI Use Cases`} />
+          <Pillar text="Global map & Industry explorer" />
+          <Pillar text="Blog: in-depth AI reports" />
         </div>
       </div>
 

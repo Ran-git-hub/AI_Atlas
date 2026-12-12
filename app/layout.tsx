@@ -19,13 +19,13 @@ export const metadata: Metadata = {
     locale: 'en_US',
     url: 'https://ai-atlas.app',
     siteName: 'AI Atlas',
-    title: 'AI Atlas — Real-world AI Signals and Use Cases worldwide',
-    description: 'Explore leading AI applications worldwide and discover how artificial intelligence is transforming the world',
+    title: 'AI Atlas — Daily updates on real-world AI Signals and Use Cases worldwide',
+    description: 'Daily updates on real-world AI Signals and Use Cases worldwide.',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'AI Atlas — Real-world AI Signals and Use Cases worldwide',
-    description: 'Explore leading AI applications worldwide and discover how artificial intelligence is transforming the world',
+    title: 'AI Atlas — Daily updates on real-world AI Signals and Use Cases worldwide',
+    description: 'Daily updates on real-world AI Signals and Use Cases worldwide.',
   },
   alternates: {
     canonical: 'https://ai-atlas.app',

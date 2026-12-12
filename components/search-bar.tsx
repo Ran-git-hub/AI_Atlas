@@ -421,12 +421,15 @@ export function SearchBar({
                             )
                           })}
                         </>
-                      ) : results.length === 0 && searchStatusLine ? (
+                      ) : results.length === 0 && resultsLoading ? (
                         searchStatusLine
                       ) : showNoResults ? (
-                        <div className="px-4 py-3 text-sm text-slate-400">
-                          No matching organizations or use cases.
-                        </div>
+                        <>
+                          <div className="px-4 py-3 text-sm text-slate-400">
+                            No matching organizations or use cases.
+                          </div>
+                          {searchStatusLine}
+                        </>
                       ) : (
                         results.map((hit) => {
                         const isCo = hit.type === "company"

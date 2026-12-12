@@ -11,8 +11,8 @@ import { StatsJumpPanel, type StatsJumpKind } from "@/components/stats-jump-pane
 import { InteractionTips } from "@/components/interaction-tips"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
 import {
-  companyMatchesQuery,
-  useCaseMatchesQuery,
+  companySearchHaystack,
+  useCaseSearchHaystack,
   withSearchText,
 } from "@/lib/search-match"
 import { useCaseDisplayName, type CompanyWithCoords, type UseCaseWithCoords } from "@/lib/types"
@@ -139,12 +139,14 @@ export function HomeClient({
   const [searchIndexFailed, setSearchIndexFailed] = useState(false)
   const searchIndexStateRef = useRef<"idle" | "loading" | "loaded">("idle")
   const searchIndexFailedAtRef = useRef(0)
+  const searchIndexControllerRef = useRef<AbortController | null>(null)
   const requestSearchIndex = useCallback((force = false) => {
     if (searchIndexStateRef.current !== "idle") return
     if (!force && Date.now() - searchIndexFailedAtRef.current < 15_000) return
     searchIndexStateRef.current = "loading"
     setSearchIndexFailed(false)
     const controller = new AbortController()
+    searchIndexControllerRef.current = controller
     let timeout = setTimeout(() => controller.abort(), 8000)
     fetch("/api/search-index", { signal: controller.signal })
       .then((res) => {
@@ -166,6 +168,7 @@ export function HomeClient({
       })
   }, [])
   const retrySearchIndex = useCallback(() => requestSearchIndex(true), [requestSearchIndex])
+  useEffect(() => () => searchIndexControllerRef.current?.abort(), [])
   const searchIndexPending = searchIndex === null && !searchIndexFailed
   useEffect(() => {
     if (selectedCompany) requestSearchIndex()
@@ -351,14 +354,14 @@ export function HomeClient({
     const hits: UnifiedSearchHit[] = []
     if (searchIncludeCompany) {
       for (const c of filteredCompanies) {
-        if (companyMatchesQuery(withSearchText(c, searchIndex?.companies), q)) {
+        if (companySearchHaystack(c, searchIndex?.companies[String(c.id)]).includes(q)) {
           hits.push({ type: "company", item: c })
         }
       }
     }
     if (searchIncludeUseCase) {
       for (const u of displayUseCases) {
-        if (useCaseMatchesQuery(withSearchText(u, searchIndex?.useCases), q)) {
+        if (useCaseSearchHaystack(u, searchIndex?.useCases[String(u.id)]).includes(q)) {
           hits.push({ type: "use_case", item: u })
         }
       }

@@ -512,6 +512,7 @@ export function HomeClient({
         results={searchResults}
         showNoResults={showSearchNoResults}
         resultsLoading={debouncedSearch.length > 0 && searchIndexPending}
+        onRetrySearch={searchIndexFailed ? retrySearchIndex : undefined}
         onSelectHit={handleSearchSelectHit}
         includeCompany={searchIncludeCompany}
         includeUseCase={searchIncludeUseCase}

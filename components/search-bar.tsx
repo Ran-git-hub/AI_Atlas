@@ -28,8 +28,10 @@ export interface SearchBarProps {
   onClear: () => void
   results: UnifiedSearchHit[]
   showNoResults: boolean
-  /** No hits yet, but the search data is still loading. */
+  /** Description texts are still loading, so more results may follow. */
   resultsLoading?: boolean
+  /** Set when the description texts failed to load; retries the request. */
+  onRetrySearch?: () => void
   onSelectHit: (hit: UnifiedSearchHit) => void
   includeCompany: boolean
   includeUseCase: boolean
@@ -83,6 +85,7 @@ export function SearchBar({
   results,
   showNoResults,
   resultsLoading = false,
+  onRetrySearch,
   onSelectHit,
   includeCompany,
   includeUseCase,
@@ -107,6 +110,23 @@ export function SearchBar({
 
   const trimmed = value.trim()
   const showList = trimmed.length > 0 && !listDismissed
+  const searchStatusLine = resultsLoading ? (
+    <div className="px-4 py-3 text-sm text-slate-400" aria-busy="true">
+      Searching…
+    </div>
+  ) : onRetrySearch ? (
+    <div className="px-4 py-3 text-sm text-slate-400">
+      Descriptions couldn&apos;t load, so some matches may be missing.{" "}
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onRetrySearch}
+        className="text-slate-200 underline underline-offset-2 hover:text-white"
+      >
+        Retry
+      </button>
+    </div>
+  ) : null
   const showRecentList = inputFocused && trimmed.length === 0 && recentHits.length > 0
   const showIndustryFilter = false
 
@@ -401,10 +421,8 @@ export function SearchBar({
                             )
                           })}
                         </>
-                      ) : results.length === 0 && resultsLoading ? (
-                        <div className="px-4 py-3 text-sm text-slate-400" aria-busy="true">
-                          Searching…
-                        </div>
+                      ) : results.length === 0 && searchStatusLine ? (
+                        searchStatusLine
                       ) : showNoResults ? (
                         <div className="px-4 py-3 text-sm text-slate-400">
                           No matching organizations or use cases.
@@ -503,6 +521,7 @@ export function SearchBar({
                           )
                         })
                       )}
+                      {!showRecentList && results.length > 0 ? searchStatusLine : null}
                     </div>
 
                     {showIndustryFilter && (

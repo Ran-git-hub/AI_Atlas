@@ -26,8 +26,9 @@ export const metadata = pageMetadata({
  * component that owns all of it, and UseCasesTableFromUrl now reads the query
  * string in the browser.
  *
- * The timer is a backstop; the pipeline's revalidateTag on CACHE_TAGS.useCases
- * is what publishes an edit. See lib/cache-tags.ts.
+ * The timer is a backstop. What publishes an edit is the row-event flush
+ * (lib/cache-events.ts), which purges CACHE_TAGS.catalog whenever a
+ * published row changes. See lib/cache-tags.ts.
  */
 export const revalidate = 86400
 

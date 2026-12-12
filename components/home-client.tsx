@@ -10,6 +10,7 @@ import { StatsBar } from "@/components/stats-bar"
 import { StatsJumpPanel, type StatsJumpKind } from "@/components/stats-jump-panel"
 import { InteractionTips } from "@/components/interaction-tips"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
+import { ATLAS_SITE_TAGLINE } from "@/components/atlas-site-tagline"
 import {
   companyMatchesQuery,
   useCaseMatchesQuery,
@@ -415,6 +416,7 @@ export function HomeClient({
 
   return (
     <main className="relative w-full min-h-screen bg-[#020a18]">
+      <h1 className="sr-only">AI Atlas - {ATLAS_SITE_TAGLINE}</h1>
       {/* Stars background */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         {STAR_POSITIONS.map((star, i) => (

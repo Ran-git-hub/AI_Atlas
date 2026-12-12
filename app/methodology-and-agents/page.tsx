@@ -11,7 +11,7 @@ const shellPad =
 export const metadata = pageMetadata({
   title: "Methodology & Agents — AI Atlas",
   description:
-    "How AI Atlas collects and verifies real-world AI deployments: an autonomous agent running nightly, the rules it is held to, and the review every record passes before it is published.",
+    "How AI Atlas collects and verifies real-world AI use cases: an autonomous agent running nightly, the rules it is held to, and the review every record passes before it is published.",
   path: "/methodology-and-agents",
   // A static file rather than the generated opengraph-image route. LinkedIn
   // was only ever building a 160px rendition of the generated one, and a plain

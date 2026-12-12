@@ -77,7 +77,7 @@ export function hubMetaDescription({
   span: string
   max?: number
 }): string {
-  const lead = `${useCaseCount.toLocaleString()} real-world AI ${useCaseCount === 1 ? "deployment" : "deployments"} in ${place}`
+  const lead = `${useCaseCount.toLocaleString()} real-world AI ${useCaseCount === 1 ? "use case" : "use cases"} in ${place}`
   const names = organizations.filter(Boolean)
   let shown = Math.min(3, names.length)
   for (;;) {

@@ -11,7 +11,7 @@ const countriesShellPad =
 export const metadata = pageMetadata({
   title: "AI Use Cases By Country — AI Atlas",
   description:
-    "Explore real-world AI deployments by country and region across organizations and industries.",
+    "Explore real-world AI use cases by country and region across organizations and industries.",
   path: "/countries",
 })
 
@@ -36,7 +36,7 @@ export default async function CountriesPage() {
               AI Use Cases By Country
             </h1>
             <p className="text-pretty text-base leading-relaxed text-slate-400">
-              Browse real-world AI deployments by country and region, then open a country to see
+              Browse real-world AI use cases by country and region, then open a country to see
               every tracked case.
             </p>
             <div className="mt-5 flex flex-wrap gap-2 text-sm text-slate-300">

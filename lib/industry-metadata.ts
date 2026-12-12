@@ -3,7 +3,7 @@ export type IndustryMetadata = {
 }
 
 const FALLBACK_METADATA: IndustryMetadata = {
-  shortDescription: "Real-world AI deployments tracked across organizations, countries/regions, and use cases.",
+  shortDescription: "Real-world AI use cases tracked across organizations and countries/regions.",
 }
 
 const INDUSTRY_METADATA: Record<string, IndustryMetadata> = {

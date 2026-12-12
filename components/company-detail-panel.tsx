@@ -56,6 +56,8 @@ interface CompanyDetailPanelProps {
   company: CompanyWithCoords
   /** The description is still on its way from /api/search-index. */
   descriptionPending?: boolean
+  /** Set when loading the description failed; retries the request. */
+  onRetryDescription?: () => void
   /** Full catalog (not globe-filtered) so the panel lists every case for this organization. */
   useCases: UseCaseWithCoords[]
   onClose: () => void
@@ -65,6 +67,7 @@ interface CompanyDetailPanelProps {
 export function CompanyDetailPanel({
   company,
   descriptionPending = false,
+  onRetryDescription,
   useCases,
   onClose,
   onRelatedUseCaseClick,
@@ -166,6 +169,20 @@ export function CompanyDetailPanel({
             <div className="space-y-2" aria-busy="true">
               <h4 className="text-sm font-medium text-slate-500 uppercase tracking-wider">About</h4>
               <p className="text-slate-500 text-sm leading-relaxed animate-pulse">Loading…</p>
+            </div>
+          ) : onRetryDescription ? (
+            <div className="space-y-2">
+              <h4 className="text-sm font-medium text-slate-500 uppercase tracking-wider">About</h4>
+              <p className="text-slate-500 text-sm leading-relaxed">
+                Couldn&apos;t load the description.{" "}
+                <button
+                  type="button"
+                  onClick={onRetryDescription}
+                  className="text-slate-300 underline underline-offset-2 hover:text-white"
+                >
+                  Retry
+                </button>
+              </p>
             </div>
           ) : null}
 

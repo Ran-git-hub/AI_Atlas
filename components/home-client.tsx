@@ -573,6 +573,7 @@ export function HomeClient({
         <CompanyDetailPanel
           company={withSearchText(selectedCompany, searchIndex?.companies)}
           descriptionPending={searchIndexPending}
+          onRetryDescription={searchIndexFailed ? requestSearchIndex : undefined}
           useCases={panelUseCases}
           onClose={handleClosePanel}
           onRelatedUseCaseClick={handleOpenUseCaseFromCompanyPanel}

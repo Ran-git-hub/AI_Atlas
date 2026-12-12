@@ -23,6 +23,8 @@ export type UnifiedSearchHit =
 export interface SearchBarProps {
   value: string
   onChange: (value: string) => void
+  /** Called when the input gains focus, e.g. to start loading search data early. */
+  onFocus?: () => void
   onClear: () => void
   results: UnifiedSearchHit[]
   showNoResults: boolean
@@ -74,6 +76,7 @@ function isUseCaseRecent24h(u: UseCaseWithCoords): boolean {
 export function SearchBar({
   value,
   onChange,
+  onFocus,
   onClear,
   results,
   showNoResults,
@@ -233,6 +236,7 @@ export function SearchBar({
                 onFocus={() => {
                   setInputFocused(true)
                   setListDismissed(false)
+                  onFocus?.()
                 }}
                 onClick={() => {
                   if (trimmed.length > 0) setListDismissed(false)

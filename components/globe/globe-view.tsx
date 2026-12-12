@@ -8,13 +8,25 @@ import type { GlobeMethods } from "react-globe.gl"
 import {
   companySearchHaystack,
   useCaseSearchHaystack,
+  withSearchText,
 } from "@/lib/search-match"
+import type { SearchIndex } from "@/lib/slim-rows"
 import {
   isUseCasePendingValidation,
   useCaseDisplayName,
   type CompanyWithCoords,
   type UseCaseWithCoords,
 } from "@/lib/types"
+
+/**
+ * Markers carry no description texts; the search highlight reads them from the
+ * search index instead, so the index arriving never replaces the marker data.
+ */
+function markerHaystack(marker: GlobeHtmlMarkerDatum, texts: SearchIndex | null): string {
+  return marker.kind === "company"
+    ? companySearchHaystack(withSearchText(marker as unknown as CompanyWithCoords, texts?.companies))
+    : useCaseSearchHaystack(withSearchText(marker as unknown as UseCaseWithCoords, texts?.useCases))
+}
 
 const SEA_GREEN = "#3cb371"
 const SEA_GREEN_RGB = "60, 179, 113"
@@ -53,6 +65,8 @@ interface GlobeViewProps {
   isPanelOpen?: boolean
   /** Debounced substring; empty = no search highlight */
   highlightSearchQuery?: string
+  /** Description texts from /api/search-index, matched by the highlight; null until loaded */
+  searchTexts?: SearchIndex | null
   /** When false, company markers ignore search dimming (full color). */
   searchScopeCompany?: boolean
   /** When false, use case markers ignore search dimming (full color). */
@@ -117,6 +131,7 @@ function mobileWebglPointStyle(
   marker: GlobeHtmlMarkerDatum,
   opts: {
     highlightSearchQuery: string
+    searchTexts: SearchIndex | null
     searchScopeCompany: boolean
     searchScopeUseCase: boolean
     selectedCompanyId: string | null
@@ -129,9 +144,7 @@ function mobileWebglPointStyle(
   const inSearchScope = isCompany
     ? opts.searchScopeCompany
     : opts.searchScopeUseCase
-  const haystack = isCompany
-    ? companySearchHaystack(marker as unknown as CompanyWithCoords)
-    : useCaseSearchHaystack(marker as unknown as UseCaseWithCoords)
+  const haystack = markerHaystack(marker, opts.searchTexts)
   const searchApplies = q.length > 0 && inSearchScope
   const isMatch = !searchApplies || haystack.includes(q)
   const selectedId = isCompany
@@ -182,6 +195,7 @@ function mobileMarkerMatchState(
   marker: GlobeHtmlMarkerDatum,
   opts: {
     highlightSearchQuery: string
+    searchTexts: SearchIndex | null
     searchScopeCompany: boolean
     searchScopeUseCase: boolean
     selectedCompanyId: string | null
@@ -191,9 +205,7 @@ function mobileMarkerMatchState(
   const q = opts.highlightSearchQuery.trim().toLowerCase()
   const isCompany = marker.kind === "company"
   const inSearchScope = isCompany ? opts.searchScopeCompany : opts.searchScopeUseCase
-  const haystack = isCompany
-    ? companySearchHaystack(marker as unknown as CompanyWithCoords)
-    : useCaseSearchHaystack(marker as unknown as UseCaseWithCoords)
+  const haystack = markerHaystack(marker, opts.searchTexts)
   const searchApplies = q.length > 0 && inSearchScope
   const isMatch = !searchApplies || haystack.includes(q)
   const selectedId = isCompany ? opts.selectedCompanyId : opts.selectedUseCaseId
@@ -258,6 +270,7 @@ export function GlobeView({
   onUseCaseClick,
   isPanelOpen = false,
   highlightSearchQuery = "",
+  searchTexts: searchTextsProp = null,
   searchScopeCompany = true,
   searchScopeUseCase = true,
   flyTo = null,
@@ -304,7 +317,10 @@ export function GlobeView({
   const [isMobileInteracting, setIsMobileInteracting] = useState(false)
   const mobileInteractionEndTimerRef = useRef<number | null>(null)
   const tooltipRef = useRef<HTMLDivElement | null>(null)
+  // Only a live query reads the texts, so their arrival restyles nothing otherwise.
+  const searchTexts = highlightSearchQuery.trim() ? searchTextsProp : null
   const highlightSearchQueryRef = useRef(highlightSearchQuery)
+  const searchTextsRef = useRef(searchTexts)
   const searchScopeCompanyRef = useRef(searchScopeCompany)
   const searchScopeUseCaseRef = useRef(searchScopeUseCase)
   const selectedCompanyIdRef = useRef<string | null>(selectedCompanyId)
@@ -540,12 +556,14 @@ export function GlobeView({
 
   useEffect(() => {
     highlightSearchQueryRef.current = highlightSearchQuery
+    searchTextsRef.current = searchTexts
     searchScopeCompanyRef.current = searchScopeCompany
     searchScopeUseCaseRef.current = searchScopeUseCase
     selectedCompanyIdRef.current = selectedCompanyId
     selectedUseCaseIdRef.current = selectedUseCaseId
   }, [
     highlightSearchQuery,
+    searchTexts,
     searchScopeCompany,
     searchScopeUseCase,
     selectedCompanyId,
@@ -617,9 +635,7 @@ export function GlobeView({
       const q = highlightSearchQueryRef.current.trim().toLowerCase()
       const isCompany = marker.kind === "company"
       const inSearchScope = isCompany ? searchScopeCompanyRef.current : searchScopeUseCaseRef.current
-      const haystack = isCompany
-        ? companySearchHaystack(marker as unknown as CompanyWithCoords)
-        : useCaseSearchHaystack(marker as unknown as UseCaseWithCoords)
+      const haystack = markerHaystack(marker, searchTextsRef.current)
       const searchApplies = q.length > 0 && inSearchScope
       const isMatch = !searchApplies || haystack.includes(q)
       const selectedId = isCompany ? selectedCompanyIdRef.current : selectedUseCaseIdRef.current
@@ -1095,6 +1111,7 @@ export function GlobeView({
   }, [
     applyMarkerVisualState,
     highlightSearchQuery,
+    searchTexts,
     isMobileLikeInput,
     searchScopeCompany,
     searchScopeUseCase,
@@ -1106,6 +1123,7 @@ export function GlobeView({
   const mobileWebglStyleOpts = useMemo(
     () => ({
       highlightSearchQuery,
+      searchTexts,
       searchScopeCompany,
       searchScopeUseCase,
       selectedCompanyId,
@@ -1114,6 +1132,7 @@ export function GlobeView({
     }),
     [
       highlightSearchQuery,
+      searchTexts,
       searchScopeCompany,
       searchScopeUseCase,
       selectedCompanyId,
@@ -1156,6 +1175,7 @@ export function GlobeView({
         .map((marker) => {
           const state = mobileMarkerMatchState(marker, {
             highlightSearchQuery,
+            searchTexts,
             searchScopeCompany,
             searchScopeUseCase,
             selectedCompanyId,
@@ -1219,6 +1239,7 @@ export function GlobeView({
         .map((marker) => {
           const state = mobileMarkerMatchState(marker, {
             highlightSearchQuery,
+            searchTexts,
             searchScopeCompany,
             searchScopeUseCase,
             selectedCompanyId,
@@ -1251,6 +1272,7 @@ export function GlobeView({
       .map((marker) => {
         const state = mobileMarkerMatchState(marker, {
           highlightSearchQuery,
+          searchTexts,
           searchScopeCompany,
           searchScopeUseCase,
           selectedCompanyId,
@@ -1286,6 +1308,7 @@ export function GlobeView({
   }, [
     cameraAltitude,
     highlightSearchQuery,
+    searchTexts,
     htmlElementsData,
     isMobileLikeInput,
     searchScopeCompany,

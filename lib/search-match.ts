@@ -57,3 +57,16 @@ export function useCaseMatchesQuery(
   if (!queryLower) return true
   return useCaseSearchHaystack(u).includes(queryLower)
 }
+
+/**
+ * The row with its description from /api/search-index. The home page ships rows
+ * without descriptions; this rebuilds what search matched before, for one check,
+ * without replacing the rows the globe draws from.
+ */
+export function withSearchText<T extends { id: string | number; description?: string | null }>(
+  row: T,
+  texts: Record<string, string> | null | undefined,
+): T {
+  const text = texts?.[String(row.id)]
+  return text ? { ...row, description: text } : row
+}

@@ -54,6 +54,8 @@ function useCaseUpdatedFooterLine(u: UseCaseWithCoords): string | null {
 
 interface CompanyDetailPanelProps {
   company: CompanyWithCoords
+  /** The description is still on its way from /api/search-index. */
+  descriptionPending?: boolean
   /** Full catalog (not globe-filtered) so the panel lists every case for this organization. */
   useCases: UseCaseWithCoords[]
   onClose: () => void
@@ -62,6 +64,7 @@ interface CompanyDetailPanelProps {
 
 export function CompanyDetailPanel({
   company,
+  descriptionPending = false,
   useCases,
   onClose,
   onRelatedUseCaseClick,
@@ -152,12 +155,19 @@ export function CompanyDetailPanel({
           </div>
 
           {/* Description */}
-          <div className="space-y-2">
-            <h4 className="text-sm font-medium text-slate-500 uppercase tracking-wider">About</h4>
-            <p className="text-slate-300 text-sm leading-relaxed">
-              {company.description}
-            </p>
-          </div>
+          {company.description?.trim() ? (
+            <div className="space-y-2">
+              <h4 className="text-sm font-medium text-slate-500 uppercase tracking-wider">About</h4>
+              <p className="text-slate-300 text-sm leading-relaxed">
+                {company.description}
+              </p>
+            </div>
+          ) : descriptionPending ? (
+            <div className="space-y-2" aria-busy="true">
+              <h4 className="text-sm font-medium text-slate-500 uppercase tracking-wider">About</h4>
+              <p className="text-slate-500 text-sm leading-relaxed animate-pulse">Loading…</p>
+            </div>
+          ) : null}
 
           {/* Related use cases (newest first by updated_at, else created_at) */}
           <div className="space-y-3">

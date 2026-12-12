@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, useEffect, useMemo } from "react"
+import { useState, useCallback, useEffect, useMemo, useRef } from "react"
 import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
 import { SearchBar, type UnifiedSearchHit } from "@/components/search-bar"
@@ -13,6 +13,7 @@ import { AtlasSiteFooter } from "@/components/atlas-site-footer"
 import {
   companyMatchesQuery,
   useCaseMatchesQuery,
+  withSearchText,
 } from "@/lib/search-match"
 import { useCaseDisplayName, type CompanyWithCoords, type UseCaseWithCoords } from "@/lib/types"
 import type { SearchIndex } from "@/lib/slim-rows"
@@ -72,20 +73,6 @@ const STAR_POSITIONS = [
   { left: 67.2, top: 91.6, opacity: 0.8, delay: 0.2, duration: 2.6 },
 ]
 
-/**
- * The page ships rows without their description texts (see lib/slim-rows.ts).
- * They come from /api/search-index, a prerendered file the edge serves, the
- * first time someone searches or opens an organization. One request per page
- * load at most; until it lands, search matches every other field.
- */
-function withDescriptions<T extends { id: string; description?: string | null }>(
-  rows: T[],
-  texts: Record<string, string> | undefined,
-): T[] {
-  if (!texts) return rows
-  return rows.map((row) => (texts[row.id] ? { ...row, description: texts[row.id] } : row))
-}
-
 // Dynamic import for Globe to avoid SSR issues
 const GlobeView = dynamic(
   () => import("@/components/globe/globe-view").then((mod) => mod.GlobeView),
@@ -138,32 +125,47 @@ export function HomeClient({
     return () => clearTimeout(t)
   }, [searchQuery])
 
+  /**
+   * The page ships rows without their description texts (see lib/slim-rows.ts).
+   * They come from /api/search-index, a prerendered file the edge serves, when
+   * someone focuses search, types, or opens an organization. The rows themselves
+   * never change: search, the globe highlight and the panel read the texts by id.
+   * A failed request is retried on the next of those, not given up for the visit.
+   */
   const [searchIndex, setSearchIndex] = useState<SearchIndex | null>(null)
-  const [searchIndexRequested, setSearchIndexRequested] = useState(false)
-  const requestSearchIndex = useCallback(() => setSearchIndexRequested(true), [])
-  // An open organization panel shows its description, so it needs the index too.
-  const wantSearchIndex = searchIndexRequested || selectedCompany !== null
-  useEffect(() => {
-    if (!wantSearchIndex || searchIndex) return
-    let cancelled = false
+  const [searchIndexFailed, setSearchIndexFailed] = useState(false)
+  const searchIndexStateRef = useRef<"idle" | "loading" | "loaded">("idle")
+  const requestSearchIndex = useCallback(() => {
+    if (searchIndexStateRef.current !== "idle") return
+    searchIndexStateRef.current = "loading"
+    setSearchIndexFailed(false)
     fetch("/api/search-index")
-      .then((res) => (res.ok ? (res.json() as Promise<SearchIndex>) : null))
-      .then((index) => {
-        if (!cancelled && index) setSearchIndex(index)
+      .then((res) => {
+        if (!res.ok) throw new Error(`search index ${res.status}`)
+        return res.json() as Promise<SearchIndex>
       })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [wantSearchIndex, searchIndex])
+      .then((index) => {
+        searchIndexStateRef.current = "loaded"
+        setSearchIndex(index)
+      })
+      .catch(() => {
+        searchIndexStateRef.current = "idle"
+        setSearchIndexFailed(true)
+      })
+  }, [])
+  const searchIndexPending = searchIndex === null && !searchIndexFailed
+  useEffect(() => {
+    if (selectedCompany) requestSearchIndex()
+  }, [selectedCompany, requestSearchIndex])
 
-  const safeCompanies = useMemo(
-    () => withDescriptions(companies || [], searchIndex?.companies),
-    [companies, searchIndex],
-  )
-  const safeUseCases = useMemo(
-    () => withDescriptions(useCases || [], searchIndex?.useCases),
-    [useCases, searchIndex],
+  const safeCompanies = useMemo(() => companies || [], [companies])
+  const safeUseCases = useMemo(() => useCases || [], [useCases])
+  const panelUseCases = useMemo(
+    () =>
+      searchIndex
+        ? safeUseCases.map((u) => withSearchText(u, searchIndex.useCases))
+        : safeUseCases,
+    [safeUseCases, searchIndex],
   )
 
   /**
@@ -331,12 +333,16 @@ export function HomeClient({
     const hits: UnifiedSearchHit[] = []
     if (searchIncludeCompany) {
       for (const c of filteredCompanies) {
-        if (companyMatchesQuery(c, q)) hits.push({ type: "company", item: c })
+        if (companyMatchesQuery(withSearchText(c, searchIndex?.companies), q)) {
+          hits.push({ type: "company", item: c })
+        }
       }
     }
     if (searchIncludeUseCase) {
       for (const u of displayUseCases) {
-        if (useCaseMatchesQuery(u, q)) hits.push({ type: "use_case", item: u })
+        if (useCaseMatchesQuery(withSearchText(u, searchIndex?.useCases), q)) {
+          hits.push({ type: "use_case", item: u })
+        }
       }
     }
     hits.sort((a, b) => {
@@ -351,12 +357,14 @@ export function HomeClient({
     debouncedSearch,
     filteredCompanies,
     displayUseCases,
+    searchIndex,
     searchIncludeCompany,
     searchIncludeUseCase,
   ])
 
+  // Until the index lands, a word found only in a description would read as a miss.
   const showSearchNoResults =
-    debouncedSearch.length > 0 && searchResults.length === 0
+    debouncedSearch.length > 0 && searchResults.length === 0 && !searchIndexPending
 
   const handleSearchSelectHit = useCallback((hit: UnifiedSearchHit) => {
     if (hit.type === "company") {
@@ -484,6 +492,7 @@ export function HomeClient({
       <SearchBar
         value={searchQuery}
         onChange={handleSearchChange}
+        onFocus={requestSearchIndex}
         onClear={handleClearSearch}
         results={searchResults}
         showNoResults={showSearchNoResults}
@@ -510,6 +519,7 @@ export function HomeClient({
           onUseCaseClick={handleUseCaseClick}
           isPanelOpen={detailOpen}
           highlightSearchQuery={debouncedSearch}
+          searchTexts={searchIndex}
           searchScopeCompany={searchIncludeCompany}
           searchScopeUseCase={searchIncludeUseCase}
           flyTo={flyTo}
@@ -561,12 +571,9 @@ export function HomeClient({
       {/* Company detail panel */}
       {selectedCompany && (
         <CompanyDetailPanel
-          company={
-            searchIndex?.companies[selectedCompany.id]
-              ? { ...selectedCompany, description: searchIndex.companies[selectedCompany.id] }
-              : selectedCompany
-          }
-          useCases={safeUseCases}
+          company={withSearchText(selectedCompany, searchIndex?.companies)}
+          descriptionPending={searchIndexPending}
+          useCases={panelUseCases}
           onClose={handleClosePanel}
           onRelatedUseCaseClick={handleOpenUseCaseFromCompanyPanel}
         />

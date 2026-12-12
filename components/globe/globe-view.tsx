@@ -666,11 +666,16 @@ export function GlobeView({
         Date.now() - updatedTs <= 24 * 60 * 60 * 1000
       const isFarView = cameraAltitude >= FAR_VIEW_ALTITUDE
       const mobile = isMobileLikeInput
+      // Search misses are greyed by colour, not by a CSS filter (see the *_DIM gradients):
+      // these are the same rings and glows at 85% grayscale.
+      const dimmed = !mobile && searchApplies && !isMatch
+      const cyanRgb = dimmed ? "154, 180, 184" : "34, 211, 238"
+      const greenRgb = dimmed ? "136, 153, 143" : SEA_GREEN_RGB
       const cyanSelected =
-        "0 0 0 2px rgba(34, 211, 238, 0.95), 0 0 14px 4px rgba(34, 211, 238, 0.45)"
-      const greenSelected = `0 0 0 2px rgba(${SEA_GREEN_RGB}, 0.95), 0 0 14px 4px rgba(${SEA_GREEN_RGB}, 0.4)`
+        `0 0 0 2px rgba(${cyanRgb}, 0.95), 0 0 14px 4px rgba(${cyanRgb}, 0.45)`
+      const greenSelected = `0 0 0 2px rgba(${greenRgb}, 0.95), 0 0 14px 4px rgba(${greenRgb}, 0.4)`
       const dotGlow = isCompany ? (isSelected ? cyanSelected : "none") : isSelected ? greenSelected : "none"
-      const recentRing = "0 0 0 1.1px rgba(254, 249, 195, 0.78)"
+      const recentRing = `0 0 0 1.1px rgba(${dimmed ? "247, 246, 238" : "254, 249, 195"}, 0.78)`
       const baseDotShadow =
         isRecent24h ? (dotGlow === "none" ? recentRing : `${dotGlow}, ${recentRing}`) : dotGlow
       const dotShadow =
@@ -704,7 +709,6 @@ export function GlobeView({
         container.style.opacity = searchApplies && !isMatch ? "0.22" : "1"
         container.style.filter = "none"
       }
-      const dimmed = !mobile && searchApplies && !isMatch
       dot.style.background = isCompany
         ? dimmed ? COMPANY_DOT_GRADIENT_DIM : COMPANY_DOT_GRADIENT
         : dimmed ? USE_CASE_DOT_GRADIENT_DIM : USE_CASE_DOT_GRADIENT
@@ -712,7 +716,7 @@ export function GlobeView({
       dot.style.height = dotSize
       dot.style.boxShadow = dotShadow
       dot.style.animation = shouldPulse ? "pulse 3s ease-in-out infinite" : "none"
-      dot.style.outline = isSelected ? (isCompany ? "2px solid rgba(255,255,255,0.85)" : `2px solid rgba(${SEA_GREEN_RGB},0.9)`) : "none"
+      dot.style.outline = isSelected ? (isCompany ? "2px solid rgba(255,255,255,0.85)" : `2px solid rgba(${greenRgb},0.9)`) : "none"
       dot.style.outlineOffset = isSelected ? "4px" : "0px"
       if (mobile && isRecent24h && !isSelected) {
         dot.style.outline = "1px solid rgba(254, 249, 195, 0.65)"

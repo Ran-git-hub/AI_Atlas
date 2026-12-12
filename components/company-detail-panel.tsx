@@ -34,9 +34,15 @@ function relatedUseCasesForCompany(
   })
 }
 
-function useCaseSummaryText(u: UseCaseWithCoords, pending: boolean): string {
+function useCaseSummaryText(
+  u: UseCaseWithCoords,
+  textsState: "pending" | "failed" | "ready",
+): string {
   const d = u.description?.trim()
-  return d || (pending ? "Loading…" : "—")
+  if (d) return d
+  if (textsState === "pending") return "Loading…"
+  if (textsState === "failed") return "Couldn't load the summary."
+  return "—"
 }
 
 function formatCompanyDateEn(iso: string): string {
@@ -221,7 +227,10 @@ export function CompanyDetailPanel({
                         <StatusBadge kind="pending" className="mt-1.5" />
                       ) : null}
                       <span className="mt-1.5 block text-sm leading-relaxed text-slate-400">
-                        {useCaseSummaryText(uc, descriptionPending)}
+                        {useCaseSummaryText(
+                          uc,
+                          descriptionPending ? "pending" : onRetryDescription ? "failed" : "ready",
+                        )}
                       </span>
                       {dateLine ? (
                         <span className="mt-2 block text-xs text-slate-600">{dateLine}</span>

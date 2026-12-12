@@ -59,8 +59,8 @@ export async function PATCH(
 
   // The status change is a row write, so the cache_purge trigger queues it and
   // the next flush purges only the tags it touches, 10-15 minutes later.
-  // Purging CACHE_TAGS.useCases here rebuilt every page on each approval.
-  revalidatePath("/use-cases")
+  // Purging CACHE_TAGS.useCases here rebuilt every page on each approval, and
+  // revalidatePath("/use-cases") would only re-render it from the unpurged cache.
   revalidatePath("/admin/use-cases")
 
   return NextResponse.json({ ok: true, status: result.status })

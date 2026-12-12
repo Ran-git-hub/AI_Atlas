@@ -31,6 +31,19 @@ function markerHaystack(marker: GlobeHtmlMarkerDatum, texts: SearchIndex | null)
 const SEA_GREEN = "#3cb371"
 const SEA_GREEN_RGB = "60, 179, 113"
 
+const COMPANY_DOT_GRADIENT =
+  "radial-gradient(circle, #22d3ee 0%, rgba(34, 211, 238, 0.8) 50%, transparent 100%)"
+const USE_CASE_DOT_GRADIENT = `radial-gradient(circle, ${SEA_GREEN} 0%, rgba(${SEA_GREEN_RGB}, 0.85) 50%, transparent 100%)`
+/**
+ * The two dots at 85% grayscale. Search dims non-matches by swapping to these
+ * rather than by CSS filter: a filter on hundreds of markers that move every
+ * frame cost ~60 ms a frame while the globe turned.
+ */
+const COMPANY_DOT_GRADIENT_DIM =
+  "radial-gradient(circle, #9ab4b8 0%, rgba(154, 180, 184, 0.8) 50%, transparent 100%)"
+const USE_CASE_DOT_GRADIENT_DIM =
+  "radial-gradient(circle, #88998f 0%, rgba(136, 153, 143, 0.85) 50%, transparent 100%)"
+
 // Dynamically import Globe to avoid SSR issues
 const Globe = dynamic(() => import("react-globe.gl"), { ssr: false })
 
@@ -689,8 +702,12 @@ export function GlobeView({
         container.style.filter = "none"
       } else {
         container.style.opacity = searchApplies && !isMatch ? "0.22" : "1"
-        container.style.filter = searchApplies && !isMatch ? "grayscale(0.85)" : "none"
+        container.style.filter = "none"
       }
+      const dimmed = !mobile && searchApplies && !isMatch
+      dot.style.background = isCompany
+        ? dimmed ? COMPANY_DOT_GRADIENT_DIM : COMPANY_DOT_GRADIENT
+        : dimmed ? USE_CASE_DOT_GRADIENT_DIM : USE_CASE_DOT_GRADIENT
       dot.style.width = dotSize
       dot.style.height = dotSize
       dot.style.boxShadow = dotShadow
@@ -1667,13 +1684,11 @@ export function GlobeView({
             z-index: 1;
             opacity: 1;
             filter: none;
-            transition: ${isMobileLikeInput ? "none" : "opacity 0.25s ease, filter 0.25s ease"};
+            transition: ${isMobileLikeInput ? "none" : "opacity 0.25s ease"};
           `
 
           const dot = document.createElement("div")
-          const dotGradient = isCompany
-            ? "radial-gradient(circle, #22d3ee 0%, rgba(34, 211, 238, 0.8) 50%, transparent 100%)"
-            : `radial-gradient(circle, ${SEA_GREEN} 0%, rgba(${SEA_GREEN_RGB}, 0.85) 50%, transparent 100%)`
+          const dotGradient = isCompany ? COMPANY_DOT_GRADIENT : USE_CASE_DOT_GRADIENT
           dot.style.cssText = `
             width: 9.6px;
             height: 9.6px;

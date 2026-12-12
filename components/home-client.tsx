@@ -130,9 +130,10 @@ export function HomeClient({
    * They come from /api/search-index, a prerendered file the edge serves, when
    * someone focuses search, types, or opens an organization. The rows themselves
    * never change: search, the globe highlight and the panel read the texts by id.
-   * A failed request, or one whose response hasn't started within 8 s, is
-   * retried on the next of those after a 15 s pause; the panel's Retry skips the
-   * pause. The body itself has no time limit, so a slow phone still finishes it.
+   * A failed request, or one whose response hasn't started within 8 s or whose
+   * body hasn't finished 30 s after that, is retried on the next of those after a
+   * 15 s pause; the Retry links skip the pause. The body's limit is loose so a
+   * slow phone still finishes it, but a stalled one doesn't hang forever.
    */
   const [searchIndex, setSearchIndex] = useState<SearchIndex | null>(null)
   const [searchIndexFailed, setSearchIndexFailed] = useState(false)
@@ -144,19 +145,21 @@ export function HomeClient({
     searchIndexStateRef.current = "loading"
     setSearchIndexFailed(false)
     const controller = new AbortController()
-    const headersTimeout = setTimeout(() => controller.abort(), 8000)
+    let timeout = setTimeout(() => controller.abort(), 8000)
     fetch("/api/search-index", { signal: controller.signal })
       .then((res) => {
-        clearTimeout(headersTimeout)
+        clearTimeout(timeout)
+        timeout = setTimeout(() => controller.abort(), 30_000)
         if (!res.ok) throw new Error(`search index ${res.status}`)
         return res.json() as Promise<SearchIndex>
       })
       .then((index) => {
+        clearTimeout(timeout)
         searchIndexStateRef.current = "loaded"
         setSearchIndex(index)
       })
       .catch(() => {
-        clearTimeout(headersTimeout)
+        clearTimeout(timeout)
         searchIndexStateRef.current = "idle"
         searchIndexFailedAtRef.current = Date.now()
         setSearchIndexFailed(true)

@@ -1,6 +1,6 @@
 import { getCachedLatestAtlasDataUpdateCetDisplay } from "@/lib/data"
 import { getBlogPosts } from "@/lib/data-blog"
-import { BlogPostListCard } from "@/components/blog/blog-post-list-card"
+import { BlogPostList } from "@/components/blog/blog-post-list"
 import { AtlasAppTopRow } from "@/components/atlas-app-top-row"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
 import { pageMetadata } from "@/lib/page-metadata"
@@ -64,11 +64,7 @@ export default async function BlogPage() {
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
-            {posts.map((post) => (
-              <BlogPostListCard key={post.id} post={post} />
-            ))}
-          </div>
+          <BlogPostList posts={posts} />
         )}
       </div>
 

@@ -108,8 +108,8 @@ export function parseRpcMessages(bodyText: string, headers?: Headers): ParsedMes
 }
 
 function callerIp(headers: Headers): string | null {
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-  return forwarded || headers.get("x-real-ip")?.trim() || null
+  const first = (name: string) => headers.get(name)?.split(",")[0]?.trim() || null
+  return first("x-vercel-forwarded-for") ?? first("x-real-ip") ?? first("x-forwarded-for")
 }
 
 export function callerMonthHash(ip: string | null, now: Date): string | null {
@@ -124,6 +124,7 @@ export function buildCallRows(
   outcomes: CallOutcome[],
   headers: Headers,
   durationMs: number,
+  responseOk = true,
 ): McpCallRow[] {
   const unused = [...outcomes]
   const common = {
@@ -133,7 +134,9 @@ export function buildCallRows(
     caller_month_hash: callerMonthHash(callerIp(headers), new Date()),
   }
   return messages.map((m) => {
-    if (m.method !== "tools/call") return { ...m, result_count: null, status: "ok" as const, ...common }
+    if (m.method !== "tools/call") {
+      return { ...m, result_count: null, status: responseOk ? ("ok" as const) : ("error" as const), ...common }
+    }
     const at = unused.findIndex((o) => o.tool === m.tool)
     if (at === -1) return { ...m, result_count: null, status: "error" as const, ...common }
     const [outcome] = unused.splice(at, 1)

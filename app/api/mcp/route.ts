@@ -77,7 +77,7 @@ async function handle(request: Request): Promise<Response> {
     const response = await callStore.run(store, () => handlePost(request, body))
     if (messages.length > 0) {
       after(() =>
-        writeCallLogs(buildCallRows(messages, store.outcomes, request.headers, Date.now() - startedAt)),
+        writeCallLogs(buildCallRows(messages, store.outcomes, request.headers, Date.now() - startedAt, response.ok)),
       )
     }
     return response

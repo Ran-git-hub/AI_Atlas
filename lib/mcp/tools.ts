@@ -240,6 +240,8 @@ async function loadDetail(rawId: string): Promise<DetailEntry> {
   const check = checkUseCaseId(rawId)
   if (check.kind === "invalid") return { id: rawId, found: false }
   const id = check.id
+  const rows = await getCachedUseCasesCatalogRows()
+  if (!rows.some((r) => r.id === id)) return { id, found: false }
   const view = await getCachedUseCaseView(id)
   if (!view) return { id, found: false }
   const { row, related } = view

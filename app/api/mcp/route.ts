@@ -1,6 +1,15 @@
 import { after } from "next/server"
 import { createMcpHandler } from "mcp-handler"
-import { buildCallRows, callStore, parseRpcMessages, writeCallLogs, type CallStore } from "@/lib/mcp/log"
+import {
+  CALLER_DAILY_LIMIT,
+  GLOBAL_DAILY_LIMIT,
+  buildCallRows,
+  callStore,
+  checkDailyQuota,
+  parseRpcMessages,
+  writeCallLogs,
+  type CallStore,
+} from "@/lib/mcp/log"
 import { registerAtlasTools } from "@/lib/mcp/tools"
 
 export const maxDuration = 15
@@ -47,6 +56,29 @@ async function readBodyCapped(request: Request): Promise<string | null> {
   return new TextDecoder().decode(bytes)
 }
 
+function firstRpcId(body: string): string | number | null {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    const first: unknown = Array.isArray(parsed) ? parsed[0] : parsed
+    const id = typeof first === "object" && first !== null ? (first as { id?: unknown }).id : null
+    return typeof id === "string" || typeof id === "number" ? id : null
+  } catch {
+    return null
+  }
+}
+
+function rpcError(status: number, id: string | number | null, message: string, extra?: Record<string, string>) {
+  return Response.json(
+    { jsonrpc: "2.0", id, error: { code: -32000, message } },
+    { status, headers: { ...CORS_HEADERS, ...extra } },
+  )
+}
+
+function secondsUntilUtcMidnight(now: Date): number {
+  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
+  return Math.max(1, Math.ceil((midnight - now.getTime()) / 1000))
+}
+
 async function handlePost(request: Request, body: string): Promise<Response> {
   const headers = new Headers(request.headers)
   headers.delete("content-length")
@@ -71,9 +103,24 @@ async function handle(request: Request): Promise<Response> {
   try {
     const body = await readBodyCapped(request)
     if (body === null) return jsonError(413, "Request body too large")
-    const messages = parseRpcMessages(body, request.headers)
-      .filter((m) => m.method === "tools/call" || m.method === "initialize")
-      .slice(0, 1)
+    const counted = parseRpcMessages(body, request.headers).filter(
+      (m) => m.method === "tools/call" || m.method === "initialize",
+    )
+    if (counted.length > 1) {
+      return rpcError(400, firstRpcId(body), "Send one tool call per request.")
+    }
+    const messages = counted
+    if (messages.length > 0) {
+      const quota = await checkDailyQuota(request.headers)
+      if (quota !== "ok") {
+        const now = new Date()
+        const message =
+          quota === "caller"
+            ? `Daily limit reached: ${CALLER_DAILY_LIMIT} calls per IP address per day. Try again after 00:00 UTC.`
+            : `The AI Atlas MCP server has reached its limit of ${GLOBAL_DAILY_LIMIT.toLocaleString("en-US")} calls for today. Try again after 00:00 UTC.`
+        return rpcError(429, firstRpcId(body), message, { "Retry-After": String(secondsUntilUtcMidnight(now)) })
+      }
+    }
     const startedAt = Date.now()
     const store: CallStore = { outcomes: [] }
     const response = await callStore.run(store, () => handlePost(request, body))

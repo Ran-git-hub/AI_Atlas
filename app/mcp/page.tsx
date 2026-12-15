@@ -84,7 +84,7 @@ const INCLUDED: Array<{ lead: string; rest: string }> = [
 ]
 
 const LIMITS: string[] = [
-  "Up to 60 requests per minute per IP address. Requests above that get HTTP 429.",
+  "Up to 20 requests per minute and 100 calls per day per IP address, and 1,000 calls per day across all users. Requests above these limits get HTTP 429; daily limits reset at 00:00 UTC.",
   "Up to 20 results per call.",
   "We log each call (tool name, search terms, client name, country) to see how the server is used. We don't store IP addresses; callers are counted with a hash that changes every month. Logs are kept for 180 days.",
 ]

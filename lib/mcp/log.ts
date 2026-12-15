@@ -3,6 +3,8 @@ import { createHash } from "node:crypto"
 import { createServiceRoleClient } from "@/lib/supabase/service-role"
 
 const MAX_MESSAGES = 10
+export const CALLER_DAILY_LIMIT = 100
+export const GLOBAL_DAILY_LIMIT = 1000
 const MAX_STRING = 200
 const MAX_ARGS_BYTES = 2048
 const MAX_DEPTH = 4
@@ -164,5 +166,32 @@ export async function writeCallLogs(rows: McpCallRow[]): Promise<void> {
     if (error) console.error("[mcp]", "log write failed", error.message)
   } catch (error) {
     console.error("[mcp]", "log write failed", error)
+  }
+}
+
+export type QuotaResult = "ok" | "caller" | "global"
+
+export async function checkDailyQuota(headers: Headers, now = new Date()): Promise<QuotaResult> {
+  if (process.env.MCP_LOG_DRY_RUN === "true") return "ok"
+  const supabase = createServiceRoleClient()
+  if (!supabase) return "ok"
+  const since = `${now.toISOString().slice(0, 10)}T00:00:00Z`
+  const hash = callerMonthHash(callerIp(headers), now)
+  const countSince = (callerHash: string | null) => {
+    const query = supabase.from("AI_Atlas_Mcp_Calls").select("id", { count: "exact", head: true }).gte("at", since)
+    return callerHash ? query.eq("caller_month_hash", callerHash) : query
+  }
+  try {
+    const [total, mine] = await Promise.all([countSince(null), hash ? countSince(hash) : null])
+    if (total.error || mine?.error) {
+      console.error("[mcp]", "quota check failed", total.error?.message ?? mine?.error?.message)
+      return "ok"
+    }
+    if ((total.count ?? 0) >= GLOBAL_DAILY_LIMIT) return "global"
+    if ((mine?.count ?? 0) >= CALLER_DAILY_LIMIT) return "caller"
+    return "ok"
+  } catch (error) {
+    console.error("[mcp]", "quota check failed", error)
+    return "ok"
   }
 }

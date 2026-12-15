@@ -83,6 +83,7 @@ export async function GET(): Promise<Response> {
     { loc: url("/news"), priority: 0.8, changefreq: "daily" },
     { loc: url("/blog"), priority: 0.7, changefreq: "weekly" },
     { loc: url("/methodology-and-agents"), priority: 0.6, changefreq: "monthly" },
+    { loc: url("/mcp"), priority: 0.6, changefreq: "monthly" },
     ...(useCases as UseCaseCatalogRow[]).map((item) => ({
       loc: url(`/use-cases/${encodeURIComponent(item.id)}`),
       modified: lastModified(item.updated_at || item.created_at),

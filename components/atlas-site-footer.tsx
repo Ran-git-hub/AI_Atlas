@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
+import { ChevronUp } from "lucide-react"
 import { usePathname } from "next/navigation"
 import { ShareRow } from "@/components/share-row"
 import { ATLAS_SITE_TAGLINE } from "@/components/atlas-site-tagline"
@@ -16,6 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 
 const DEFAULT_SHARE_TITLE = "AI Atlas — Daily updates on AI signals and real-world use cases"
 
@@ -48,6 +50,7 @@ const FOOTER_COLUMNS: Array<{
     links: [
       { label: "Signals", href: "/news" },
       { label: "Blog", href: "/blog" },
+      { label: "MCP Server", href: "/mcp" },
     ],
   },
 ]
@@ -94,6 +97,21 @@ export function AtlasSiteFooter({
   const latestDataUpdateCet = useLatestDataUpdate(latestFromServer)
   const pathname = usePathname()
   const shareUrl = publicAbsoluteUrl(pathname || "/")
+  const fixedBarRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const bar = fixedBarRef.current
+    if (!bar) return
+    const root = document.documentElement
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty("--globe-footer-height", `${Math.round(bar.getBoundingClientRect().height)}px`)
+    })
+    observer.observe(bar)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty("--globe-footer-height")
+    }
+  }, [])
 
   const aboutDialog = (
     <Dialog>
@@ -278,7 +296,7 @@ export function AtlasSiteFooter({
   }
 
   return (
-    <div className="pointer-events-auto fixed bottom-0 left-1/2 z-20 w-full -translate-x-1/2 px-2">
+    <div ref={fixedBarRef} className="pointer-events-auto fixed bottom-0 left-1/2 z-20 w-full -translate-x-1/2 px-2">
       <div className="mx-auto flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-center gap-x-3 gap-y-1 px-2 py-2 text-xs text-slate-300 sm:max-w-none sm:text-[15px]">
         <span className="whitespace-nowrap text-center">
           Latest Data Update: {latestDataUpdateCet}
@@ -302,9 +320,38 @@ export function AtlasSiteFooter({
             Methodology &amp; Agents
           </Link>
           <span className="hidden text-slate-600 sm:inline">|</span>
+          <Link
+            href="/mcp"
+            className="whitespace-nowrap px-1 py-0.5 text-xs text-slate-200 transition-colors hover:text-cyan-300 sm:px-2 sm:py-1 sm:text-[15px]"
+          >
+            MCP Server
+          </Link>
+          <span className="hidden text-slate-600 sm:inline">|</span>
           {aboutDialog}
           <span className="hidden text-slate-600 sm:inline">|</span>
           <span className="whitespace-nowrap">© 2026 AI Atlas</span>
+          <span className="hidden text-slate-600 sm:inline">|</span>
+          <Sheet>
+            <SheetTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 whitespace-nowrap px-1 py-0.5 text-xs text-slate-200 transition-colors hover:text-cyan-300 sm:px-2 sm:py-1 sm:text-[15px]"
+              >
+                More
+                <ChevronUp className="size-3.5 sm:size-4" aria-hidden />
+              </button>
+            </SheetTrigger>
+            <SheetContent
+              side="bottom"
+              aria-describedby={undefined}
+              className="z-[21010] max-h-[85dvh] gap-0 overflow-y-auto dark rounded-t-2xl border-slate-700 bg-[#121212] px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] text-slate-100 sm:px-8"
+            >
+              <SheetTitle className="sr-only">AI Atlas</SheetTitle>
+              <div className="mx-auto w-full max-w-7xl">
+                <AtlasSiteFooter latestDataUpdateCet={latestDataUpdateCet} layout="inline" shareTitle={shareTitle} />
+              </div>
+            </SheetContent>
+          </Sheet>
         </div>
         <ShareRow
           url={shareUrl}

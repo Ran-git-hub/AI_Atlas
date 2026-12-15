@@ -72,6 +72,8 @@ async function handle(request: Request): Promise<Response> {
     const body = await readBodyCapped(request)
     if (body === null) return jsonError(413, "Request body too large")
     const messages = parseRpcMessages(body, request.headers)
+      .filter((m) => m.method === "tools/call" || m.method === "initialize")
+      .slice(0, 1)
     const startedAt = Date.now()
     const store: CallStore = { outcomes: [] }
     const response = await callStore.run(store, () => handlePost(request, body))

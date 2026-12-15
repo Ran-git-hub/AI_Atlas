@@ -113,7 +113,7 @@ export function parseRpcMessages(bodyText: string, headers?: Headers): ParsedMes
   return out
 }
 
-function callerIp(headers: Headers): string | null {
+export function callerIp(headers: Headers): string | null {
   const first = (name: string) => headers.get(name)?.split(",")[0]?.trim() || null
   return first("x-vercel-forwarded-for") ?? first("x-real-ip") ?? first("x-forwarded-for")
 }

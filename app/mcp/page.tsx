@@ -26,6 +26,18 @@ const CURSOR_JSON = `{
     "ai-atlas": { "url": "https://ai-atlas.app/api/mcp" }
   }
 }`
+const CODEX_CMD = "codex mcp add ai-atlas --url https://ai-atlas.app/api/mcp"
+const GEMINI_CMD = "gemini mcp add --scope user --transport http ai-atlas https://ai-atlas.app/api/mcp"
+const VSCODE_JSON = `{
+  "mcpServers": {
+    "ai-atlas": { "type": "http", "url": "https://ai-atlas.app/api/mcp" }
+  }
+}`
+const ANTIGRAVITY_JSON = `{
+  "mcpServers": {
+    "ai-atlas": { "serverUrl": "https://ai-atlas.app/api/mcp" }
+  }
+}`
 
 const TOOLS: Array<{ name: string; does: string; example: string }> = [
   {
@@ -137,21 +149,14 @@ export default async function McpPage() {
           <ConnectTabs
             tabs={[
               {
-                id: "claude",
-                label: "Claude",
-                content: (
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium text-slate-200">Claude (claude.ai and Claude Desktop)</p>
-                    <p className="text-sm leading-relaxed text-slate-300">
-                      Settings → Connectors → Add custom connector, then paste the endpoint URL.
-                    </p>
-                  </div>
-                ),
-              },
-              {
                 id: "claude-code",
                 label: "Claude Code",
                 content: <CodeBlock code={CLAUDE_CODE_CMD} label="Copy Claude Code command" />,
+              },
+              {
+                id: "codex",
+                label: "Codex",
+                content: <CodeBlock code={CODEX_CMD} label="Copy Codex command" />,
               },
               {
                 id: "cursor",
@@ -166,11 +171,54 @@ export default async function McpPage() {
                 ),
               },
               {
+                id: "gemini-cli",
+                label: "Gemini CLI",
+                content: <CodeBlock code={GEMINI_CMD} label="Copy Gemini CLI command" />,
+              },
+              {
+                id: "vscode",
+                label: "VS Code",
+                content: (
+                  <div className="space-y-2">
+                    <p className="text-sm leading-relaxed text-slate-300">
+                      With GitHub Copilot, run <span className="text-slate-100">MCP: Add Server</span> from the
+                      Command Palette, choose HTTP and paste the endpoint URL. Or add to{" "}
+                      <code className="font-mono text-[13px] text-slate-100">~/.copilot/mcp-config.json</code>:
+                    </p>
+                    <CodeBlock code={VSCODE_JSON} label="Copy VS Code config" />
+                  </div>
+                ),
+              },
+              {
+                id: "antigravity",
+                label: "Antigravity",
+                content: (
+                  <div className="space-y-2">
+                    <p className="text-sm leading-relaxed text-slate-300">
+                      Customizations → Installed → MCP Servers → Add MCP Server, or add to{" "}
+                      <code className="font-mono text-[13px] text-slate-100">~/.gemini/config/mcp_config.json</code>:
+                    </p>
+                    <CodeBlock code={ANTIGRAVITY_JSON} label="Copy Antigravity config" />
+                  </div>
+                ),
+              },
+              {
+                id: "chatgpt",
+                label: "ChatGPT",
+                content: (
+                  <p className="text-sm leading-relaxed text-slate-300">
+                    On chatgpt.com, open Plugins, select + → Add custom MCP server, paste the endpoint URL and choose
+                    No authentication.
+                  </p>
+                ),
+              },
+              {
                 id: "other",
                 label: "Other MCP clients",
                 content: (
                   <p className="text-sm leading-relaxed text-slate-300">
-                    Use the endpoint URL as a remote (Streamable HTTP) server.
+                    Use the endpoint URL as a remote (Streamable HTTP) server. This works the same way in Windsurf,
+                    Cline, OpenCode, Kiro and Zed.
                   </p>
                 ),
               },

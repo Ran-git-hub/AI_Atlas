@@ -171,12 +171,36 @@ export async function writeCallLogs(rows: McpCallRow[]): Promise<void> {
 
 export type QuotaResult = "ok" | "caller" | "global"
 
+const QUOTA_BLOCK_MS = 60_000
+const quotaBlocks = new Map<string, number>()
+
+function blockedUntil(key: string, now: number): boolean {
+  const until = quotaBlocks.get(key)
+  if (until === undefined) return false
+  if (until > now) return true
+  quotaBlocks.delete(key)
+  return false
+}
+
 export async function checkDailyQuota(headers: Headers, now = new Date()): Promise<QuotaResult> {
   if (process.env.MCP_LOG_DRY_RUN === "true") return "ok"
+  const hash = callerMonthHash(callerIp(headers), now)
+  const nowMs = now.getTime()
+  if (blockedUntil("global", nowMs)) return "global"
+  if (hash && blockedUntil(hash, nowMs)) return "caller"
+  const result = await countDailyQuota(hash, now)
+  if (result === "global") quotaBlocks.set("global", nowMs + QUOTA_BLOCK_MS)
+  if (result === "caller" && hash) {
+    if (quotaBlocks.size > 1000) quotaBlocks.clear()
+    quotaBlocks.set(hash, nowMs + QUOTA_BLOCK_MS)
+  }
+  return result
+}
+
+async function countDailyQuota(hash: string | null, now: Date): Promise<QuotaResult> {
   const supabase = createServiceRoleClient()
   if (!supabase) return "ok"
   const since = `${now.toISOString().slice(0, 10)}T00:00:00Z`
-  const hash = callerMonthHash(callerIp(headers), now)
   const countSince = (callerHash: string | null) => {
     const query = supabase.from("AI_Atlas_Mcp_Calls").select("id", { count: "exact", head: true }).gte("at", since)
     return callerHash ? query.eq("caller_month_hash", callerHash) : query

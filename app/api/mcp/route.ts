@@ -103,6 +103,9 @@ async function handle(request: Request): Promise<Response> {
   try {
     const body = await readBodyCapped(request)
     if (body === null) return jsonError(413, "Request body too large")
+    if (body.trimStart().startsWith("[")) {
+      return rpcError(400, null, "Batch requests are not supported. Send one JSON-RPC message per request.")
+    }
     const counted = parseRpcMessages(body, request.headers).filter(
       (m) => m.method === "tools/call" || m.method === "initialize",
     )

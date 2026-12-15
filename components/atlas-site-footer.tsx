@@ -343,6 +343,7 @@ export function AtlasSiteFooter({
             </SheetTrigger>
             <SheetContent
               side="bottom"
+              aria-describedby={undefined}
               className="z-[21010] max-h-[85dvh] gap-0 overflow-y-auto dark rounded-t-2xl border-slate-700 bg-[#121212] px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] text-slate-100 sm:px-8"
             >
               <SheetTitle className="sr-only">AI Atlas</SheetTitle>

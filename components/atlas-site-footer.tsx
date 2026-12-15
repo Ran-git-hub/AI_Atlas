@@ -303,6 +303,13 @@ export function AtlasSiteFooter({
             Methodology &amp; Agents
           </Link>
           <span className="hidden text-slate-600 sm:inline">|</span>
+          <Link
+            href="/mcp"
+            className="whitespace-nowrap px-1 py-0.5 text-xs text-slate-200 transition-colors hover:text-cyan-300 sm:px-2 sm:py-1 sm:text-[15px]"
+          >
+            MCP Server
+          </Link>
+          <span className="hidden text-slate-600 sm:inline">|</span>
           {aboutDialog}
           <span className="hidden text-slate-600 sm:inline">|</span>
           <span className="whitespace-nowrap">© 2026 AI Atlas</span>

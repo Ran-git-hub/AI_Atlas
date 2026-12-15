@@ -1,4 +1,6 @@
+import { after } from "next/server"
 import { createMcpHandler } from "mcp-handler"
+import { buildCallRows, callStore, parseRpcMessages, writeCallLogs, type CallStore } from "@/lib/mcp/log"
 import { registerAtlasTools } from "@/lib/mcp/tools"
 
 export const maxDuration = 15
@@ -69,7 +71,16 @@ async function handle(request: Request): Promise<Response> {
   try {
     const body = await readBodyCapped(request)
     if (body === null) return jsonError(413, "Request body too large")
-    return await handlePost(request, body)
+    const messages = parseRpcMessages(body, request.headers)
+    const startedAt = Date.now()
+    const store: CallStore = { outcomes: [] }
+    const response = await callStore.run(store, () => handlePost(request, body))
+    if (messages.length > 0) {
+      after(() =>
+        writeCallLogs(buildCallRows(messages, store.outcomes, request.headers, Date.now() - startedAt)),
+      )
+    }
+    return response
   } catch (error) {
     console.error("[mcp]", "request failed", error)
     return jsonError(500, "Internal error")

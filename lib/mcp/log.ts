@@ -1,0 +1,161 @@
+import { AsyncLocalStorage } from "node:async_hooks"
+import { createHash } from "node:crypto"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
+
+const MAX_MESSAGES = 10
+const MAX_STRING = 200
+const MAX_ARGS_BYTES = 2048
+const MAX_DEPTH = 4
+const MAX_KEYS = 20
+const MAX_ITEMS = 20
+const CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
+const PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
+
+export type CallStatus = "ok" | "not_found" | "error"
+
+export type CallOutcome = { tool: string; result_count: number | null; status: CallStatus }
+
+export type CallStore = { outcomes: CallOutcome[] }
+
+export const callStore = new AsyncLocalStorage<CallStore>()
+
+export function recordOutcome(tool: string, resultCount: number | null, status: CallStatus = "ok") {
+  callStore.getStore()?.outcomes.push({ tool, result_count: resultCount, status })
+}
+
+export type ParsedMessage = {
+  method: string
+  tool: string | null
+  args: Record<string, unknown> | null
+  client_name: string | null
+  client_version: string | null
+  protocol_version: string | null
+}
+
+export type McpCallRow = ParsedMessage & {
+  result_count: number | null
+  status: CallStatus
+  duration_ms: number
+  user_agent: string | null
+  country: string | null
+  caller_month_hash: string | null
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function str(value: unknown, max = MAX_STRING): string | null {
+  return typeof value === "string" && value ? value.slice(0, max) : null
+}
+
+function cleanValue(value: unknown, depth: number): unknown {
+  if (typeof value === "string") return value.slice(0, MAX_STRING)
+  if (typeof value === "number") return Number.isFinite(value) ? value : null
+  if (typeof value === "boolean" || value === null) return value
+  if (depth >= MAX_DEPTH) return null
+  if (Array.isArray(value)) return value.slice(0, MAX_ITEMS).map((v) => cleanValue(v, depth + 1))
+  if (isRecord(value)) {
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value).slice(0, MAX_KEYS)) {
+      const v = value[key]
+      if (v === undefined || typeof v === "function") continue
+      out[key.slice(0, 60)] = cleanValue(v, depth + 1)
+    }
+    return out
+  }
+  return null
+}
+
+export function sanitizeArgs(args: unknown): Record<string, unknown> | null {
+  if (!isRecord(args)) return null
+  const cleaned = cleanValue(args, 0) as Record<string, unknown>
+  if (Buffer.byteLength(JSON.stringify(cleaned), "utf8") > MAX_ARGS_BYTES) return { _truncated: true }
+  return cleaned
+}
+
+export function parseRpcMessages(bodyText: string, headers?: Headers): ParsedMessage[] {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(bodyText)
+  } catch {
+    return []
+  }
+  const list = Array.isArray(parsed) ? parsed.slice(0, MAX_MESSAGES) : [parsed]
+  const headerVersion = str(headers?.get("mcp-protocol-version"), 40)
+  const out: ParsedMessage[] = []
+  for (const message of list) {
+    if (!isRecord(message)) continue
+    const method = str(message.method, 100)
+    if (!method || method.startsWith("notifications/")) continue
+    const params = isRecord(message.params) ? message.params : {}
+    const meta = isRecord(params._meta) ? params._meta : {}
+    const metaClient = isRecord(meta[CLIENT_INFO_KEY]) ? (meta[CLIENT_INFO_KEY] as Record<string, unknown>) : null
+    const initClient = isRecord(params.clientInfo) ? params.clientInfo : null
+    const client = initClient ?? metaClient
+    const isCall = method === "tools/call"
+    out.push({
+      method,
+      tool: isCall ? str(params.name, 100) : null,
+      args: isCall ? sanitizeArgs(params.arguments) : null,
+      client_name: str(client?.name, 100),
+      client_version: str(client?.version, 50),
+      protocol_version:
+        str(params.protocolVersion, 40) ?? str(meta[PROTOCOL_VERSION_KEY], 40) ?? headerVersion,
+    })
+  }
+  return out
+}
+
+function callerIp(headers: Headers): string | null {
+  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+  return forwarded || headers.get("x-real-ip")?.trim() || null
+}
+
+export function callerMonthHash(ip: string | null, now: Date): string | null {
+  const salt = process.env.MCP_LOG_SALT
+  if (!salt || !ip) return null
+  const month = now.toISOString().slice(0, 7)
+  return createHash("sha256").update(`${ip}|${month}|${salt}`).digest("hex")
+}
+
+export function buildCallRows(
+  messages: ParsedMessage[],
+  outcomes: CallOutcome[],
+  headers: Headers,
+  durationMs: number,
+): McpCallRow[] {
+  const unused = [...outcomes]
+  const common = {
+    duration_ms: Math.round(durationMs),
+    user_agent: str(headers.get("user-agent")),
+    country: str(headers.get("x-vercel-ip-country"), 8),
+    caller_month_hash: callerMonthHash(callerIp(headers), new Date()),
+  }
+  return messages.map((m) => {
+    if (m.method !== "tools/call") return { ...m, result_count: null, status: "ok" as const, ...common }
+    const at = unused.findIndex((o) => o.tool === m.tool)
+    if (at === -1) return { ...m, result_count: null, status: "error" as const, ...common }
+    const [outcome] = unused.splice(at, 1)
+    return { ...m, result_count: outcome.result_count, status: outcome.status, ...common }
+  })
+}
+
+export async function writeCallLogs(rows: McpCallRow[]): Promise<void> {
+  try {
+    if (rows.length === 0) return
+    if (process.env.MCP_LOG_DRY_RUN) {
+      console.error("[mcp-log-dry]", JSON.stringify(rows))
+      return
+    }
+    const supabase = createServiceRoleClient()
+    if (!supabase) {
+      console.error("[mcp]", "log write skipped: service role client unavailable")
+      return
+    }
+    const { error } = await supabase.from("AI_Atlas_Mcp_Calls").insert(rows)
+    if (error) console.error("[mcp]", "log write failed", error.message)
+  } catch (error) {
+    console.error("[mcp]", "log write failed", error)
+  }
+}

@@ -7,6 +7,7 @@ import { buildIndustryDetail, getCachedIndustrySummaries } from "@/lib/data-indu
 import { getCachedCountrySummaries } from "@/lib/data-countries"
 import { blogPostToMarkdown, extractLinks } from "@/lib/mcp/blog-text"
 import { checkUseCaseId } from "@/lib/use-case-id"
+import { recordOutcome } from "@/lib/mcp/log"
 import type { UseCaseCatalogRow } from "@/lib/types"
 import type { NewsItem } from "@/lib/types-news"
 import type { BlogPostListItem } from "@/lib/types-blog"
@@ -501,9 +502,12 @@ export function registerAtlasTools(server: McpServer) {
     },
     async (input) => {
       try {
-        return textResult(await runSearch(input))
+        const result = await runSearch(input)
+        recordOutcome("search_use_cases", result.returned as number)
+        return textResult(result)
       } catch (error) {
         console.error("[mcp]", "search_use_cases failed", error)
+        recordOutcome("search_use_cases", null, "error")
         return textResult({ error: "Search is temporarily unavailable." }, true)
       }
     },
@@ -524,9 +528,12 @@ export function registerAtlasTools(server: McpServer) {
     async ({ ids }) => {
       try {
         const items = await Promise.all(ids.map((id) => loadDetail(id)))
+        const found = items.filter((i) => i.found === true).length
+        recordOutcome("get_use_case_detail", found, found === 0 ? "not_found" : "ok")
         return textResult({ items })
       } catch (error) {
         console.error("[mcp]", "get_use_case_detail failed", error)
+        recordOutcome("get_use_case_detail", null, "error")
         return textResult({ error: "Use case detail is temporarily unavailable." }, true)
       }
     },
@@ -547,9 +554,13 @@ export function registerAtlasTools(server: McpServer) {
     },
     async (input) => {
       try {
-        return textResult(await runStats(input))
+        const result: Record<string, unknown> = await runStats(input)
+        if (result.found === false) recordOutcome("get_atlas_stats", 0, "not_found")
+        else recordOutcome("get_atlas_stats", result.found === true ? 1 : (result.returned as number))
+        return textResult(result)
       } catch (error) {
         console.error("[mcp]", "get_atlas_stats failed", error)
+        recordOutcome("get_atlas_stats", null, "error")
         return textResult({ error: "Statistics are temporarily unavailable." }, true)
       }
     },
@@ -569,9 +580,12 @@ export function registerAtlasTools(server: McpServer) {
     },
     async (input) => {
       try {
-        return textResult(await runSignals(input))
+        const result = await runSignals(input)
+        recordOutcome("search_signals", result.returned)
+        return textResult(result)
       } catch (error) {
         console.error("[mcp]", "search_signals failed", error)
+        recordOutcome("search_signals", null, "error")
         return textResult({ error: "Signals are temporarily unavailable." }, true)
       }
     },
@@ -590,9 +604,12 @@ export function registerAtlasTools(server: McpServer) {
     },
     async (input) => {
       try {
-        return textResult(await runBlogSearch(input))
+        const result = await runBlogSearch(input)
+        recordOutcome("search_blog", result.returned)
+        return textResult(result)
       } catch (error) {
         console.error("[mcp]", "search_blog failed", error)
+        recordOutcome("search_blog", null, "error")
         return textResult({ error: "Blog search is temporarily unavailable." }, true)
       }
     },
@@ -611,9 +628,13 @@ export function registerAtlasTools(server: McpServer) {
     },
     async ({ slug }) => {
       try {
-        return textResult(await runBlogPost(slug))
+        const result = await runBlogPost(slug)
+        if (result.found) recordOutcome("get_blog_post", 1)
+        else recordOutcome("get_blog_post", 0, "not_found")
+        return textResult(result)
       } catch (error) {
         console.error("[mcp]", "get_blog_post failed", error)
+        recordOutcome("get_blog_post", null, "error")
         return textResult({ error: "Blog post is temporarily unavailable." }, true)
       }
     },

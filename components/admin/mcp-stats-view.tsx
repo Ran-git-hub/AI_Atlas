@@ -29,8 +29,14 @@ function formatTime(at: string): string {
 
 const n = (value: number) => value.toLocaleString("en-US")
 
-function ShareList({ rows }: { rows: Array<{ key: string; label: string; count: number }> }) {
-  const total = rows.reduce((sum, r) => sum + r.count, 0)
+function ShareList({
+  rows,
+  total: fullTotal,
+}: {
+  rows: Array<{ key: string; label: string; count: number }>
+  total?: number
+}) {
+  const total = fullTotal ?? rows.reduce((sum, r) => sum + r.count, 0)
   return (
     <ul className="space-y-2.5">
       {rows.map((r) => {
@@ -110,7 +116,8 @@ const th = "whitespace-nowrap px-2 py-1.5 text-left text-[11px] font-medium uppe
 const td = "whitespace-nowrap px-2 py-1.5 text-xs text-[#d4d4d4]"
 
 export function McpStatsView({ stats }: { stats: McpStats }) {
-  const maxDaily = Math.max(1, ...stats.daily.map((d) => d.calls))
+  const peak = Math.max(0, ...stats.daily.map((d) => d.calls))
+  const maxDaily = Math.max(1, peak)
   const averaged = stats.daily.slice(0, -1)
   const dailyAverage = averaged.length
     ? Math.round(averaged.reduce((sum, d) => sum + d.calls, 0) / averaged.length)
@@ -174,7 +181,7 @@ export function McpStatsView({ stats }: { stats: McpStats }) {
 
       <Section
         title="Daily tool calls"
-        meta={`Last 30 days · peak ${n(maxDaily)}${dailyAverage ? ` · avg ${n(dailyAverage)}/day` : ""} · daily limit ${n(stats.quotaLimit)}`}
+        meta={`Last 30 days · peak ${n(peak)}${dailyAverage ? ` · avg ${n(dailyAverage)}/day` : ""} · daily limit ${n(stats.quotaLimit)}`}
       >
         <div className="h-48 pt-8">
           <div className="relative flex h-full items-end gap-[2px] sm:gap-1">
@@ -232,20 +239,20 @@ export function McpStatsView({ stats }: { stats: McpStats }) {
             <ShareList rows={stats.tools} />
           )}
         </Section>
-        <Section title="Clients" meta="Last 30 days · connections (initialize) · top 10">
+        <Section title="Clients" meta={`Last 30 days · connections (initialize) · top ${Math.min(10, stats.clients.length)} of ${stats.clients.length}`}>
           {stats.clients.length === 0 ? (
             <Empty text="No connections in the last 30 days." />
           ) : (
-            <ShareList rows={stats.clients.slice(0, 10)} />
+            <ShareList rows={stats.clients.slice(0, 10)} total={stats.clientsTotal} />
           )}
         </Section>
       </div>
 
-      <Section title="Countries" meta="Last 30 days · tool calls · top 10">
+      <Section title="Countries" meta={`Last 30 days · tool calls · top ${stats.countries.length} of ${stats.countriesDistinct}`}>
         {stats.countries.length === 0 ? (
           <Empty text="No tool calls in the last 30 days." />
         ) : (
-          <ShareList rows={stats.countries.map((c) => ({ ...c, label: countryName(c.key) }))} />
+          <ShareList rows={stats.countries.map((c) => ({ ...c, label: countryName(c.key) }))} total={stats.countriesTotal} />
         )}
       </Section>
 

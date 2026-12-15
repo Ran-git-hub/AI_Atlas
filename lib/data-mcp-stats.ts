@@ -67,7 +67,10 @@ export interface McpStats {
   daily: Array<{ day: string; calls: number }>
   tools: McpShare[]
   clients: McpShare[]
+  clientsTotal: number
   countries: McpShare[]
+  countriesTotal: number
+  countriesDistinct: number
   topQueries: McpQueryRow[]
   problems: McpProblemRow[]
   recent: McpRecentRow[]
@@ -159,14 +162,16 @@ export async function getMcpStats(requestHeaders: Headers, includeAll: boolean):
 
   const ip = callerIp(requestHeaders)
   const ownHashes = new Set<string>()
-  for (const month of new Set([monthKey(windowStart), monthKey(now)])) {
+  const months = new Set<string>()
+  for (let i = 0; i < WINDOW_DAYS; i++) months.add(monthKey(new Date(windowStart.getTime() + i * DAY_MS)))
+  for (const month of months) {
     const hash = callerMonthHash(ip, new Date(`${month}-01T00:00:00Z`))
     if (hash) ownHashes.add(hash)
   }
 
   const todayCounts = new Map<string, number>()
   for (const r of rows) {
-    if (r.at >= todayStart && r.caller_month_hash) {
+    if (r.at.slice(0, 10) === today && r.caller_month_hash) {
       todayCounts.set(r.caller_month_hash, (todayCounts.get(r.caller_month_hash) ?? 0) + 1)
     }
   }
@@ -217,7 +222,7 @@ export async function getMcpStats(requestHeaders: Headers, includeAll: boolean):
   }
 
   const initClients = tally(kept.filter((r) => r.method === "initialize").map((r) => r.client_name?.trim() || "Unknown"))
-  const countryCounts = tally(calls.map((r) => r.country ?? "unknown")).slice(0, TOP_N)
+  const allCountries = tally(calls.map((r) => r.country ?? "unknown"))
 
   const lastRow = rows[rows.length - 1]
   const truncatedFrom = rows.length >= MAX_ROWS && lastRow ? lastRow.at.slice(0, 10) : null
@@ -233,7 +238,10 @@ export async function getMcpStats(requestHeaders: Headers, includeAll: boolean):
     daily: [...perDay.entries()].map(([day, count]) => ({ day, calls: count })),
     tools: tally(calls.map((r) => r.tool ?? "unknown")),
     clients: initClients,
-    countries: countryCounts,
+    clientsTotal: initClients.reduce((sum, c) => sum + c.count, 0),
+    countries: allCountries.slice(0, TOP_N),
+    countriesTotal: calls.length,
+    countriesDistinct: allCountries.length,
     topQueries: [...queryGroups.values()]
       .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text))
       .slice(0, TOP_N)

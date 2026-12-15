@@ -203,16 +203,6 @@ export default async function McpPage() {
                 ),
               },
               {
-                id: "chatgpt",
-                label: "ChatGPT",
-                content: (
-                  <p className="text-sm leading-relaxed text-slate-300">
-                    On chatgpt.com, open Plugins, select + → Add custom MCP server, paste the endpoint URL and choose
-                    No authentication.
-                  </p>
-                ),
-              },
-              {
                 id: "other",
                 label: "Other MCP clients",
                 content: (

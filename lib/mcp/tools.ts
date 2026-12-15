@@ -228,7 +228,7 @@ async function runSearch(input: z.infer<typeof searchInput>) {
     returned: Math.min(matches.length, limit),
     items: matches.slice(0, limit).map((m) => summarizeRow(m.row)),
   }
-  if (input.industry && matches.length === 0) {
+  if (input.industry && matches.length === 0 && !rows.some((r) => norm(r.industry).includes(industry))) {
     result.industry_suggestions = closestIndustries(input.industry, rows)
   }
   return result

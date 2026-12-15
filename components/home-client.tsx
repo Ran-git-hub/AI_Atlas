@@ -568,7 +568,7 @@ export function HomeClient({
       />
 
       {showNoLinkedUseCaseHint && (
-        <div className="fixed bottom-36 left-1/2 z-30 -translate-x-1/2 rounded-lg border border-amber-500/30 bg-slate-900/85 px-3 py-2 text-xs text-amber-200 backdrop-blur-md">
+        <div className="fixed bottom-[calc(var(--globe-footer-height,124px)_+_8rem)] left-1/2 z-30 md:bottom-[calc(var(--globe-footer-height,52px)_+_3.5rem)] -translate-x-1/2 rounded-lg border border-amber-500/30 bg-slate-900/85 px-3 py-2 text-xs text-amber-200 backdrop-blur-md">
           No linked use cases found for this category filter.
         </div>
       )}

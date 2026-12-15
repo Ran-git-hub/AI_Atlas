@@ -25,7 +25,7 @@ export function StatsBar({
   // --globe-footer-height instead of this file guessing breakpoints. Below md
   // the card is the 2x2 grid and sits 4px above the bar instead.
   return (
-    <div className="fixed bottom-[calc(var(--globe-footer-height,124px)_+_var(--stats-gap))] [--stats-gap:4px] left-1/2 z-30 w-[calc(100%-1rem)] max-w-sm -translate-x-1/2 sm:max-w-xl md:w-auto md:max-w-none md:[--stats-gap:6px]">
+    <div className="fixed bottom-[calc(var(--globe-footer-height,124px)_+_var(--stats-gap))] [--stats-gap:4px] left-1/2 z-30 w-[calc(100%-1rem)] max-w-sm -translate-x-1/2 sm:max-w-xl md:w-auto md:max-w-none md:bottom-[calc(var(--globe-footer-height,52px)_+_var(--stats-gap))] md:[--stats-gap:6px]">
       {/* Mobile layout */}
       <div className="md:hidden">
         <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-700/50 bg-slate-900/70 p-3 backdrop-blur-md">

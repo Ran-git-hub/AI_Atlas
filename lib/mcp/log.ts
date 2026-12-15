@@ -147,7 +147,7 @@ export function buildCallRows(
 export async function writeCallLogs(rows: McpCallRow[]): Promise<void> {
   try {
     if (rows.length === 0) return
-    if (process.env.MCP_LOG_DRY_RUN) {
+    if (process.env.MCP_LOG_DRY_RUN === "true") {
       console.error("[mcp-log-dry]", JSON.stringify(rows))
       return
     }

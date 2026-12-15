@@ -1,6 +1,9 @@
 import Link from "next/link"
+import { ChevronDown } from "lucide-react"
 import type { McpStats } from "@/lib/data-mcp-stats"
 import { cn } from "@/lib/utils"
+
+const TOP_N = 10
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" })
 
@@ -38,25 +41,48 @@ function ShareList({
 }) {
   const total = fullTotal ?? rows.reduce((sum, r) => sum + r.count, 0)
   return (
-    <ul className="space-y-2.5">
-      {rows.map((r) => {
-        const share = total ? (r.count / total) * 100 : 0
-        return (
-          <li key={r.key} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm sm:grid-cols-[minmax(0,12rem)_1fr_auto]">
-            <span className="truncate text-[#d4d4d4]">{r.label}</span>
-            <span className="h-2 overflow-hidden rounded-full bg-[#2a2a2a]">
-              <span className="block h-full rounded-full bg-[#43cc93]/70" style={{ width: `${share}%` }} />
-            </span>
-            <span className="text-right tabular-nums text-[#b3b3b3]">
-              {n(r.count)}
-              <span className="ml-2 inline-block w-11 text-xs text-[#8a8a8a]">{share.toFixed(1)}%</span>
-            </span>
-          </li>
-        )
-      })}
-    </ul>
+    <div className="group/more">
+      <ul className="space-y-2.5">
+        {rows.map((r, i) => {
+          const share = total ? (r.count / total) * 100 : 0
+          return (
+            <li
+              key={r.key}
+              className={cn(
+                "grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm sm:grid-cols-[minmax(0,12rem)_1fr_auto]",
+                i >= TOP_N && "hidden group-has-[details[open]]/more:grid",
+              )}
+            >
+              <span className="truncate text-[#d4d4d4]" title={r.label}>{r.label}</span>
+              <span className="h-2 overflow-hidden rounded-full bg-[#2a2a2a]">
+                <span className="block h-full rounded-full bg-[#43cc93]/70" style={{ width: `${share}%` }} />
+              </span>
+              <span className="text-right tabular-nums text-[#b3b3b3]">
+                {n(r.count)}
+                <span className="ml-2 inline-block w-11 text-xs text-[#8a8a8a]">{share.toFixed(1)}%</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <ShowAll count={rows.length} />
+    </div>
   )
 }
+
+function ShowAll({ count }: { count: number }) {
+  if (count <= TOP_N) return null
+  return (
+    <details className="mt-3 [&[open]>summary_svg]:rotate-180">
+      <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-[#43cc93] hover:underline [&::-webkit-details-marker]:hidden">
+        Show all {n(count)}
+        <ChevronDown className="h-3.5 w-3.5 transition-transform" aria-hidden="true" />
+      </summary>
+    </details>
+  )
+}
+
+const extraRow = (i: number) => (i >= TOP_N ? "hidden group-has-[details[open]]/more:table-row" : "")
 
 function StatTile({
   label,
@@ -239,16 +265,16 @@ export function McpStatsView({ stats }: { stats: McpStats }) {
             <ShareList rows={stats.tools} />
           )}
         </Section>
-        <Section title="Clients" meta={`Last 30 days · connections (initialize) · top ${Math.min(10, stats.clients.length)} of ${stats.clients.length}`}>
+        <Section title="Clients" meta={`Last 30 days · connections (initialize) · top ${Math.min(TOP_N, stats.clients.length)} of ${stats.clients.length}`}>
           {stats.clients.length === 0 ? (
             <Empty text="No connections in the last 30 days." />
           ) : (
-            <ShareList rows={stats.clients.slice(0, 10)} total={stats.clientsTotal} />
+            <ShareList rows={stats.clients} total={stats.clientsTotal} />
           )}
         </Section>
       </div>
 
-      <Section title="Countries" meta={`Last 30 days · tool calls · top ${stats.countries.length} of ${stats.countriesDistinct}`}>
+      <Section title="Countries" meta={`Last 30 days · tool calls · top ${Math.min(TOP_N, stats.countries.length)} of ${stats.countriesDistinct}`}>
         {stats.countries.length === 0 ? (
           <Empty text="No tool calls in the last 30 days." />
         ) : (
@@ -257,61 +283,67 @@ export function McpStatsView({ stats }: { stats: McpStats }) {
       </Section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Top queries" meta="Last 30 days">
+        <Section title="Top queries" meta={`Last 30 days · top ${Math.min(TOP_N, stats.topQueries.length)} of ${stats.topQueries.length}`}>
           {stats.topQueries.length === 0 ? (
             <Empty text="No searches in the last 30 days." />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr>
-                    <th className={th}>Query</th>
-                    <th className={th}>Tool</th>
-                    <th className={cn(th, "text-right")}>Calls</th>
-                    <th className={cn(th, "text-right")}>Avg results</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.topQueries.map((q) => (
-                    <tr key={`${q.tool}-${q.text}`} className="border-t border-[#2f2f2f]">
-                      <td className={cn(td, "max-w-[16rem] truncate")}>{q.text}</td>
-                      <td className={td}>{q.tool}</td>
-                      <td className={cn(td, "text-right tabular-nums")}>{n(q.count)}</td>
-                      <td className={cn(td, "text-right tabular-nums")}>
-                        {q.avgResults === null ? "–" : q.avgResults.toFixed(1)}
-                      </td>
+            <div className="group/more">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr>
+                      <th className={th}>Query</th>
+                      <th className={th}>Tool</th>
+                      <th className={cn(th, "text-right")}>Calls</th>
+                      <th className={cn(th, "text-right")}>Avg results</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {stats.topQueries.map((q, i) => (
+                      <tr key={`${q.tool}-${q.text}`} className={cn("border-t border-[#2f2f2f]", extraRow(i))}>
+                        <td className={cn(td, "max-w-[16rem] truncate")} title={q.text}>{q.text}</td>
+                        <td className={td}>{q.tool}</td>
+                        <td className={cn(td, "text-right tabular-nums")}>{n(q.count)}</td>
+                        <td className={cn(td, "text-right tabular-nums")}>
+                          {q.avgResults === null ? "–" : q.avgResults.toFixed(1)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ShowAll count={stats.topQueries.length} />
             </div>
           )}
         </Section>
-        <Section title="Zero results & errors" meta="Last 30 days">
+        <Section title="Zero results & errors" meta={`Last 30 days · top ${Math.min(TOP_N, stats.problems.length)} of ${stats.problems.length}`}>
           {stats.problems.length === 0 ? (
             <Empty text="No empty or failed calls in the last 30 days." />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr>
-                    <th className={th}>Request</th>
-                    <th className={th}>Tool</th>
-                    <th className={th}>Outcome</th>
-                    <th className={cn(th, "text-right")}>Calls</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.problems.map((p) => (
-                    <tr key={`${p.tool}-${p.text}-${p.kind}`} className="border-t border-[#2f2f2f]">
-                      <td className={cn(td, "max-w-[16rem] truncate")}>{p.text}</td>
-                      <td className={td}>{p.tool}</td>
-                      <td className={cn(td, p.kind === "error" ? "text-red-400" : "text-amber-300")}>{p.kind}</td>
-                      <td className={cn(td, "text-right tabular-nums")}>{n(p.count)}</td>
+            <div className="group/more">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr>
+                      <th className={th}>Request</th>
+                      <th className={th}>Tool</th>
+                      <th className={th}>Outcome</th>
+                      <th className={cn(th, "text-right")}>Calls</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {stats.problems.map((p, i) => (
+                      <tr key={`${p.tool}-${p.text}-${p.kind}`} className={cn("border-t border-[#2f2f2f]", extraRow(i))}>
+                        <td className={cn(td, "max-w-[16rem] truncate")} title={p.text}>{p.text}</td>
+                        <td className={td}>{p.tool}</td>
+                        <td className={cn(td, p.kind === "error" ? "text-red-400" : "text-amber-300")}>{p.kind}</td>
+                        <td className={cn(td, "text-right tabular-nums")}>{n(p.count)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ShowAll count={stats.problems.length} />
             </div>
           )}
         </Section>

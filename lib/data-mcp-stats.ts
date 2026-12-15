@@ -5,7 +5,6 @@ const PAGE_SIZE = 1000
 const MAX_ROWS = 15_000
 const WINDOW_DAYS = 30
 const DAY_MS = 86_400_000
-const TOP_N = 10
 
 type CallStatus = "ok" | "not_found" | "error"
 
@@ -239,19 +238,18 @@ export async function getMcpStats(requestHeaders: Headers, includeAll: boolean):
     tools: tally(calls.map((r) => r.tool ?? "unknown")),
     clients: initClients,
     clientsTotal: initClients.reduce((sum, c) => sum + c.count, 0),
-    countries: allCountries.slice(0, TOP_N),
+    countries: allCountries,
     countriesTotal: calls.length,
     countriesDistinct: allCountries.length,
     topQueries: [...queryGroups.values()]
       .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text))
-      .slice(0, TOP_N)
       .map((g) => ({
         tool: g.tool,
         text: g.text,
         count: g.count,
         avgResults: g.resultN ? g.resultSum / g.resultN : null,
       })),
-    problems: [...problemGroups.values()].sort((a, b) => b.count - a.count || a.text.localeCompare(b.text)).slice(0, TOP_N),
+    problems: [...problemGroups.values()].sort((a, b) => b.count - a.count || a.text.localeCompare(b.text)),
     recent: kept.slice(0, 50).map((r) => ({
       id: r.id,
       at: r.at,

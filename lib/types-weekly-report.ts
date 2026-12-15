@@ -74,6 +74,40 @@ export interface WeeklyReportContent {
   }
   highlights: WeeklyReportHighlight[]
   trends: WeeklyReportTrend[]
+  pick: WeeklyReportPick | null
+  dataContext: WeeklyReportDataContext
+  relatedNews: WeeklyReportNewsItem[]
+}
+
+/** The week's featured use case and its editorial. */
+export interface WeeklyReportPick {
+  id: string
+  title: string
+  company: string
+  country: string
+  industry: string
+  editorial: string
+}
+
+export interface WeeklyReportCaseRef {
+  id: string
+  title: string
+  country: string
+}
+
+/** Database cross-references for the pick, written as data with no narrative. */
+export interface WeeklyReportDataContext {
+  sameCompanyUCs: WeeklyReportCaseRef[]
+  sameIndustryUCs: WeeklyReportCaseRef[]
+  multiDeploymentPattern: { companyName: string; publishedUCsLast90d: number }[]
+}
+
+export interface WeeklyReportNewsItem {
+  id: string
+  title: string
+  url: string
+  sourceName: string
+  publishedAt: string
 }
 
 export interface WeeklyReport {

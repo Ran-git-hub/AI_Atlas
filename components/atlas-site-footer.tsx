@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { ChevronUp } from "lucide-react"
 import { usePathname } from "next/navigation"
@@ -97,6 +97,21 @@ export function AtlasSiteFooter({
   const latestDataUpdateCet = useLatestDataUpdate(latestFromServer)
   const pathname = usePathname()
   const shareUrl = publicAbsoluteUrl(pathname || "/")
+  const fixedBarRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const bar = fixedBarRef.current
+    if (!bar) return
+    const root = document.documentElement
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty("--globe-footer-height", `${Math.round(bar.getBoundingClientRect().height)}px`)
+    })
+    observer.observe(bar)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty("--globe-footer-height")
+    }
+  }, [])
 
   const aboutDialog = (
     <Dialog>
@@ -281,7 +296,7 @@ export function AtlasSiteFooter({
   }
 
   return (
-    <div className="pointer-events-auto fixed bottom-0 left-1/2 z-20 w-full -translate-x-1/2 px-2">
+    <div ref={fixedBarRef} className="pointer-events-auto fixed bottom-0 left-1/2 z-20 w-full -translate-x-1/2 px-2">
       <div className="mx-auto flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-center gap-x-3 gap-y-1 px-2 py-2 text-xs text-slate-300 sm:max-w-none sm:text-[15px]">
         <span className="whitespace-nowrap text-center">
           Latest Data Update: {latestDataUpdateCet}

@@ -48,6 +48,7 @@ const FOOTER_COLUMNS: Array<{
     links: [
       { label: "Signals", href: "/news" },
       { label: "Blog", href: "/blog" },
+      { label: "MCP Server", href: "/mcp" },
     ],
   },
 ]

@@ -1,8 +1,15 @@
 import { z } from "zod"
 import type { McpServer } from "@modelcontextprotocol/server"
 import { getCachedUseCaseView, getCachedUseCasesCatalogRows } from "@/lib/data"
+import { getCachedNewsItems } from "@/lib/data-news"
+import { getBlogPostBySlug, getBlogPosts } from "@/lib/data-blog"
+import { buildIndustryDetail, getCachedIndustrySummaries } from "@/lib/data-industries"
+import { getCachedCountrySummaries } from "@/lib/data-countries"
+import { blogPostToMarkdown, extractLinks } from "@/lib/mcp/blog-text"
 import { checkUseCaseId } from "@/lib/use-case-id"
 import type { UseCaseCatalogRow } from "@/lib/types"
+import type { NewsItem } from "@/lib/types-news"
+import type { BlogPostListItem } from "@/lib/types-blog"
 
 const SITE_ORIGIN = "https://ai-atlas.app"
 const DEFAULT_LIMIT = 10
@@ -11,6 +18,11 @@ const MAX_QUERY_LENGTH = 200
 const MAX_CONTENT_CHARS = 8000
 const MAX_RELATED = 6
 const MAX_INDUSTRY_HINTS = 5
+const DEFAULT_STATS_LIMIT = 20
+const MAX_STATS_LIMIT = 80
+const MAX_BLOG_CHARS = 24000
+const MAX_OTHER_MATCHES = 5
+const DRILL_DOWN_CASES = 8
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -59,6 +71,67 @@ const detailInput = z.object({
     .describe("One to three use case ids (UUIDs) taken from search_use_cases results."),
 })
 
+const sinceField = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => !Number.isNaN(Date.parse(v)), "Not a valid date")
+  .optional()
+
+const limitField = (fallback: number, max: number) =>
+  z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe(`Number of results to return. Default ${fallback}, values above ${max} are reduced to ${max}.`)
+
+const statsInput = z.object({
+  group_by: z
+    .enum(["industry", "country"])
+    .optional()
+    .describe("Group the overview by 'industry' (default) or 'country'. Ignored when industry is given."),
+  industry: z
+    .string()
+    .max(MAX_QUERY_LENGTH)
+    .optional()
+    .describe("Industry name, case-insensitive substring match. When given, returns a drill-down for that one industry instead of the overview."),
+  limit: limitField(DEFAULT_STATS_LIMIT, MAX_STATS_LIMIT),
+})
+
+const signalsInput = z.object({
+  query: z
+    .string()
+    .max(MAX_QUERY_LENGTH)
+    .optional()
+    .describe("Keywords matched case-insensitively against title, summary, ai_atlas_take, tags and source name. Max 200 characters."),
+  tag: z.string().max(MAX_QUERY_LENGTH).optional().describe("Exact tag (case-insensitive)."),
+  source: z
+    .string()
+    .max(MAX_QUERY_LENGTH)
+    .optional()
+    .describe("Publisher name, case-insensitive substring match against source_name."),
+  since: sinceField.describe("Only items published on or after this date (YYYY-MM-DD)."),
+  limit: limitField(DEFAULT_LIMIT, MAX_LIMIT),
+})
+
+const blogSearchInput = z.object({
+  query: z
+    .string()
+    .max(MAX_QUERY_LENGTH)
+    .optional()
+    .describe("Keywords matched case-insensitively against title, summary and tags. Max 200 characters."),
+  tag: z.string().max(MAX_QUERY_LENGTH).optional().describe("Exact tag (case-insensitive)."),
+  kind: z
+    .enum(["weekly_report", "article"])
+    .optional()
+    .describe("'weekly_report' for the weekly roundups, 'article' for feature articles."),
+  limit: limitField(DEFAULT_LIMIT, MAX_LIMIT),
+})
+
+const blogPostInput = z.object({
+  slug: z.string().min(1).max(MAX_QUERY_LENGTH).describe("Post slug taken from search_blog results."),
+})
+
 function norm(value: string | null | undefined): string {
   return (value ?? "").trim().toLowerCase()
 }
@@ -91,6 +164,12 @@ function tokens(value: string): string[] {
   return value.split(/[^a-z0-9]+/).filter((t) => t.length >= 3)
 }
 
+function sharedPrefix(a: string, b: string): number {
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i++
+  return i
+}
+
 function closestIndustries(wanted: string, rows: UseCaseCatalogRow[]): string[] {
   const names = new Set<string>()
   for (const row of rows) {
@@ -107,7 +186,7 @@ function closestIndustries(wanted: string, rows: UseCaseCatalogRow[]): string[] 
     const nameTokens = tokens(n)
     for (const t of wantedTokens) {
       if (nameTokens.some((nt) => nt === t)) score += 3
-      else if (nameTokens.some((nt) => nt.includes(t) || t.includes(nt))) score += 1
+      else if (nameTokens.some((nt) => nt.includes(t) || t.includes(nt) || sharedPrefix(nt, t) >= 4)) score += 1
     }
     if (score > 0) scored.push({ name, score })
   }
@@ -187,6 +266,218 @@ async function loadDetail(rawId: string): Promise<DetailEntry> {
   }
 }
 
+function resolveCount(limit: number | undefined, fallback: number, max: number): number {
+  return Math.min(limit ?? fallback, max)
+}
+
+function companyKey(row: UseCaseCatalogRow): string {
+  return (row.company_name ?? "").trim() || (row.company_id ?? "").trim()
+}
+
+function mapCounts(items: { name: string; count: number }[]) {
+  return items.map((i) => ({ name: i.name, count: i.count }))
+}
+
+async function runStats(input: z.infer<typeof statsInput>) {
+  const rows = await getCachedUseCasesCatalogRows()
+  const limit = resolveCount(input.limit, DEFAULT_STATS_LIMIT, MAX_STATS_LIMIT)
+  const totals = {
+    total_published_use_cases: rows.length,
+    total_companies: new Set(rows.map(companyKey).filter(Boolean)).size,
+  }
+
+  if (input.industry && norm(input.industry)) {
+    const wanted = norm(input.industry)
+    const summaries = await getCachedIndustrySummaries()
+    const matches = summaries.filter((s) => norm(s.name).includes(wanted))
+    const picked = matches.find((s) => norm(s.name) === wanted) ?? matches[0]
+    const detail = picked ? buildIndustryDetail(rows, picked.slug) : null
+    if (!picked || !detail) {
+      return { ...totals, found: false, closest_industries: closestIndustries(input.industry, rows) }
+    }
+    return {
+      ...totals,
+      found: true,
+      industry: detail.name,
+      atlas_url: `${SITE_ORIGIN}/industries/${detail.slug}`,
+      use_case_count: detail.useCaseCount,
+      company_count: detail.companyCount,
+      country_count: detail.countryCount,
+      top_countries: mapCounts(detail.relatedCountries),
+      top_companies: mapCounts(detail.topCompanies),
+      recent_cases: detail.recentUseCases.slice(0, DRILL_DOWN_CASES).map((r) => ({
+        id: r.id,
+        title: r.title ?? null,
+        atlas_url: atlasUrl(r.id),
+      })),
+      other_matching_industries: matches
+        .filter((s) => s !== picked)
+        .slice(0, MAX_OTHER_MATCHES)
+        .map((s) => s.name),
+    }
+  }
+
+  if (input.group_by === "country") {
+    const summaries = await getCachedCountrySummaries()
+    return {
+      ...totals,
+      group_by: "country",
+      total_groups: summaries.length,
+      returned: Math.min(summaries.length, limit),
+      items: summaries.slice(0, limit).map((s) => ({
+        name: s.name,
+        use_case_count: s.useCaseCount,
+        company_count: s.companyCount,
+        top_industries: mapCounts(s.topIndustries),
+        atlas_url: `${SITE_ORIGIN}/countries/${s.slug}`,
+      })),
+    }
+  }
+
+  const summaries = await getCachedIndustrySummaries()
+  return {
+    ...totals,
+    group_by: "industry",
+    total_groups: summaries.length,
+    returned: Math.min(summaries.length, limit),
+    items: summaries.slice(0, limit).map((s) => ({
+      name: s.name,
+      use_case_count: s.useCaseCount,
+      company_count: s.companyCount,
+      top_countries: mapCounts(s.topCountries),
+      atlas_url: `${SITE_ORIGIN}/industries/${s.slug}`,
+    })),
+  }
+}
+
+function publishedDate(item: NewsItem): string {
+  return (item.publishedAt ?? "").slice(0, 10)
+}
+
+function publishedTime(item: NewsItem): number {
+  const t = Date.parse(item.publishedAt ?? "")
+  return Number.isNaN(t) ? 0 : t
+}
+
+function summarizeSignal(item: NewsItem) {
+  return {
+    title: item.title,
+    summary: item.summary,
+    ai_atlas_take: item.aiAtlasTake,
+    source_name: item.sourceName,
+    published_at: item.publishedAt,
+    tags: item.tags,
+    source_url: item.url,
+    atlas_url: `${SITE_ORIGIN}/news`,
+  }
+}
+
+async function runSignals(input: z.infer<typeof signalsInput>) {
+  const items = await getCachedNewsItems()
+  const query = norm(input.query)
+  const tag = norm(input.tag)
+  const source = norm(input.source)
+  const limit = resolveCount(input.limit, DEFAULT_LIMIT, MAX_LIMIT)
+
+  const matches = items.filter((item) => {
+    if (input.since && publishedDate(item) < input.since) return false
+    if (tag && !item.tags.some((t) => norm(t) === tag)) return false
+    if (source && !norm(item.sourceName).includes(source)) return false
+    if (query) {
+      const haystack = [item.title, item.summary, item.aiAtlasTake, item.tags.join(" "), item.sourceName]
+        .map(norm)
+        .join("\n")
+      if (!haystack.includes(query)) return false
+    }
+    return true
+  })
+  matches.sort((a, b) => publishedTime(b) - publishedTime(a))
+
+  const dated = items.filter((i) => i.publishedAt).sort((a, b) => publishedTime(a) - publishedTime(b))
+  return {
+    total_matches: matches.length,
+    returned: Math.min(matches.length, limit),
+    coverage: {
+      note: "Only the most recent published signals are searchable; older items are not available through this tool.",
+      items_in_window: items.length,
+      oldest_published_at: dated[0]?.publishedAt ?? null,
+      newest_published_at: dated[dated.length - 1]?.publishedAt ?? null,
+    },
+    items: matches.slice(0, limit).map(summarizeSignal),
+  }
+}
+
+const blogUrl = (slug: string) => `${SITE_ORIGIN}/blog/${slug}`
+
+function normalizeSlug(raw: string): string {
+  let s = raw.trim()
+  while (s.endsWith("/")) s = s.slice(0, -1)
+  try {
+    s = decodeURIComponent(s)
+  } catch {
+    return s
+  }
+  return s
+}
+
+function summarizePost(post: BlogPostListItem) {
+  return {
+    slug: post.slug,
+    title: post.title,
+    summary: post.summary,
+    tags: post.tags,
+    kind: post.postKind,
+    published_at: post.publishedAt,
+    atlas_url: blogUrl(post.slug),
+  }
+}
+
+async function listPublicPosts(): Promise<BlogPostListItem[]> {
+  const posts = await getBlogPosts()
+  return posts.filter((p) => !p.id.startsWith("local-stub:"))
+}
+
+async function runBlogSearch(input: z.infer<typeof blogSearchInput>) {
+  const posts = await listPublicPosts()
+  const query = norm(input.query)
+  const tag = norm(input.tag)
+  const limit = resolveCount(input.limit, DEFAULT_LIMIT, MAX_LIMIT)
+
+  const matches = posts.filter((p) => {
+    if (input.kind && p.postKind !== input.kind) return false
+    if (tag && !p.tags.some((t) => norm(t) === tag)) return false
+    if (query && ![p.title, p.summary, p.tags.join(" ")].map(norm).join("\n").includes(query)) return false
+    return true
+  })
+
+  return {
+    total_matches: matches.length,
+    returned: Math.min(matches.length, limit),
+    items: matches.slice(0, limit).map(summarizePost),
+  }
+}
+
+async function runBlogPost(rawSlug: string) {
+  const slug = normalizeSlug(rawSlug)
+  const posts = await listPublicPosts()
+  if (!posts.some((p) => p.slug === slug)) return { found: false, slug: rawSlug }
+
+  const post = await getBlogPostBySlug(slug)
+  if (!post || post.id.startsWith("local-stub:")) return { found: false, slug: rawSlug }
+
+  const markdown = blogPostToMarkdown(post)
+  const truncated = markdown.length > MAX_BLOG_CHARS
+  return {
+    found: true,
+    ...summarizePost(post),
+    content: truncated
+      ? `${markdown.slice(0, MAX_BLOG_CHARS)}\n\n[Truncated. Full text: ${blogUrl(post.slug)}]`
+      : markdown,
+    content_truncated: truncated,
+    links: extractLinks(markdown),
+  }
+}
+
 function textResult(payload: unknown, isError = false) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(payload) }],
@@ -237,6 +528,93 @@ export function registerAtlasTools(server: McpServer) {
       } catch (error) {
         console.error("[mcp]", "get_use_case_detail failed", error)
         return textResult({ error: "Use case detail is temporarily unavailable." }, true)
+      }
+    },
+  )
+
+  server.registerTool(
+    "get_atlas_stats",
+    {
+      title: "AI Atlas statistics",
+      description:
+        "Get the shape of AI Atlas, a database of human-reviewed, published real-world AI implementation cases from https://ai-atlas.app. " +
+        "Without industry: totals (published use cases, companies) plus every industry (group_by 'industry', default) or country (group_by 'country') with use case count, company count, top countries or industries and an atlas_url. " +
+        "With industry: a drill-down for one industry (case-insensitive substring) with top countries, top companies and up to 8 recent cases. " +
+        "Use it for overviews and to find the exact industry or country names to pass to search_use_cases. " +
+        "If the industry matches nothing, found is false and the closest real industry names are listed.",
+      inputSchema: statsInput,
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (input) => {
+      try {
+        return textResult(await runStats(input))
+      } catch (error) {
+        console.error("[mcp]", "get_atlas_stats failed", error)
+        return textResult({ error: "Statistics are temporarily unavailable." }, true)
+      }
+    },
+  )
+
+  server.registerTool(
+    "search_signals",
+    {
+      title: "Search AI news signals",
+      description:
+        "Search the AI Atlas Signals feed: published AI news items, each with a summary, an AI Atlas take, the publisher and the original source_url. " +
+        "Filter by keyword, exact tag, publisher or date. Newest first. " +
+        "Only the most recent items are searchable: the response includes a coverage object with the oldest and newest published_at so you know the date window. " +
+        "For implementation cases use search_use_cases; for longer analysis use search_blog.",
+      inputSchema: signalsInput,
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (input) => {
+      try {
+        return textResult(await runSignals(input))
+      } catch (error) {
+        console.error("[mcp]", "search_signals failed", error)
+        return textResult({ error: "Signals are temporarily unavailable." }, true)
+      }
+    },
+  )
+
+  server.registerTool(
+    "search_blog",
+    {
+      title: "Search AI Atlas blog",
+      description:
+        "Search AI Atlas blog posts: weekly reports (new cases and trends of the week) and feature articles. " +
+        "Filter by keyword, exact tag or kind ('weekly_report' or 'article'). Returns slug, title, summary, tags, kind, published_at and atlas_url. " +
+        "Call get_blog_post with a slug to read the full text.",
+      inputSchema: blogSearchInput,
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (input) => {
+      try {
+        return textResult(await runBlogSearch(input))
+      } catch (error) {
+        console.error("[mcp]", "search_blog failed", error)
+        return textResult({ error: "Blog search is temporarily unavailable." }, true)
+      }
+    },
+  )
+
+  server.registerTool(
+    "get_blog_post",
+    {
+      title: "Get AI Atlas blog post",
+      description:
+        "Read one AI Atlas blog post by slug (slugs come from search_blog) as Markdown, with the list of links it cites. " +
+        "Very long text is truncated with a pointer to the full page. " +
+        "A slug that does not exist returns found: false.",
+      inputSchema: blogPostInput,
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ slug }) => {
+      try {
+        return textResult(await runBlogPost(slug))
+      } catch (error) {
+        console.error("[mcp]", "get_blog_post failed", error)
+        return textResult({ error: "Blog post is temporarily unavailable." }, true)
       }
     },
   )

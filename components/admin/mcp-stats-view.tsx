@@ -35,9 +35,11 @@ const n = (value: number) => value.toLocaleString("en-US")
 function ShareList({
   rows,
   total: fullTotal,
+  distinct,
 }: {
   rows: Array<{ key: string; label: string; count: number }>
   total?: number
+  distinct?: number
 }) {
   const total = fullTotal ?? rows.reduce((sum, r) => sum + r.count, 0)
   return (
@@ -65,17 +67,17 @@ function ShareList({
           )
         })}
       </ul>
-      <ShowAll count={rows.length} />
+      <ShowAll shown={rows.length} distinct={distinct ?? rows.length} />
     </div>
   )
 }
 
-function ShowAll({ count }: { count: number }) {
-  if (count <= TOP_N) return null
+function ShowAll({ shown, distinct }: { shown: number; distinct: number }) {
+  if (shown <= TOP_N) return null
   return (
     <details className="mt-3 [&[open]>summary_svg]:rotate-180">
       <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-[#43cc93] hover:underline [&::-webkit-details-marker]:hidden">
-        Show all {n(count)}
+        {shown < distinct ? `Show top ${n(shown)} of ${n(distinct)}` : `Show all ${n(distinct)}`}
         <ChevronDown className="h-3.5 w-3.5 transition-transform" aria-hidden="true" />
       </summary>
     </details>
@@ -164,7 +166,10 @@ export function McpStatsView({ stats }: { stats: McpStats }) {
         {stats.includeAll ? (
           <>Showing all calls, including your own. </>
         ) : (
-          <>Excluded {n(stats.excluded)} of your own calls (ccx- test scripts and your current network). </>
+          <>
+            Excluded your own calls: {n(stats.excludedByNetwork)} from your current network,{" "}
+            {n(stats.excludedByAgent)} with a ccx- user agent.{" "}
+          </>
         )}
         <Link
           href={stats.includeAll ? "/admin/mcp" : "/admin/mcp?all=1"}
@@ -265,11 +270,11 @@ export function McpStatsView({ stats }: { stats: McpStats }) {
             <ShareList rows={stats.tools} />
           )}
         </Section>
-        <Section title="Clients" meta={`Last 30 days · connections (initialize) · top ${Math.min(TOP_N, stats.clients.length)} of ${stats.clients.length}`}>
+        <Section title="Clients" meta={`Last 30 days · connections (initialize) · top ${Math.min(TOP_N, stats.clients.length)} of ${stats.clientsDistinct}`}>
           {stats.clients.length === 0 ? (
             <Empty text="No connections in the last 30 days." />
           ) : (
-            <ShareList rows={stats.clients} total={stats.clientsTotal} />
+            <ShareList rows={stats.clients} total={stats.clientsTotal} distinct={stats.clientsDistinct} />
           )}
         </Section>
       </div>
@@ -278,12 +283,12 @@ export function McpStatsView({ stats }: { stats: McpStats }) {
         {stats.countries.length === 0 ? (
           <Empty text="No tool calls in the last 30 days." />
         ) : (
-          <ShareList rows={stats.countries.map((c) => ({ ...c, label: countryName(c.key) }))} total={stats.countriesTotal} />
+          <ShareList rows={stats.countries.map((c) => ({ ...c, label: countryName(c.key) }))} total={stats.countriesTotal} distinct={stats.countriesDistinct} />
         )}
       </Section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Top queries" meta={`Last 30 days · top ${Math.min(TOP_N, stats.topQueries.length)} of ${stats.topQueries.length}`}>
+        <Section title="Top queries" meta={`Last 30 days · top ${Math.min(TOP_N, stats.topQueries.length)} of ${stats.queriesDistinct}`}>
           {stats.topQueries.length === 0 ? (
             <Empty text="No searches in the last 30 days." />
           ) : (
@@ -312,11 +317,11 @@ export function McpStatsView({ stats }: { stats: McpStats }) {
                   </tbody>
                 </table>
               </div>
-              <ShowAll count={stats.topQueries.length} />
+              <ShowAll shown={stats.topQueries.length} distinct={stats.queriesDistinct} />
             </div>
           )}
         </Section>
-        <Section title="Zero results & errors" meta={`Last 30 days · top ${Math.min(TOP_N, stats.problems.length)} of ${stats.problems.length}`}>
+        <Section title="Zero results & errors" meta={`Last 30 days · top ${Math.min(TOP_N, stats.problems.length)} of ${stats.problemsDistinct}`}>
           {stats.problems.length === 0 ? (
             <Empty text="No empty or failed calls in the last 30 days." />
           ) : (
@@ -343,7 +348,7 @@ export function McpStatsView({ stats }: { stats: McpStats }) {
                   </tbody>
                 </table>
               </div>
-              <ShowAll count={stats.problems.length} />
+              <ShowAll shown={stats.problems.length} distinct={stats.problemsDistinct} />
             </div>
           )}
         </Section>

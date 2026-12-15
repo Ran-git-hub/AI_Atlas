@@ -5,6 +5,8 @@ const PAGE_SIZE = 1000
 const MAX_ROWS = 15_000
 const WINDOW_DAYS = 30
 const DAY_MS = 86_400_000
+/** Longest list rendered under "Show all": keeps the page well under Vercel's 4.5 MB response cap. */
+const MAX_LIST = 100
 
 type CallStatus = "ok" | "not_found" | "error"
 
@@ -73,7 +75,11 @@ export interface McpStats {
   topQueries: McpQueryRow[]
   problems: McpProblemRow[]
   recent: McpRecentRow[]
-  excluded: number
+  excludedByAgent: number
+  excludedByNetwork: number
+  clientsDistinct: number
+  queriesDistinct: number
+  problemsDistinct: number
   includeAll: boolean
   rowsRead: number
   truncatedFrom: string | null
@@ -87,6 +93,13 @@ function monthKey(date: Date): string {
   return date.toISOString().slice(0, 7)
 }
 
+// Bidi overrides and zero-width characters let a caller make one name look like another.
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g
+
+function visible(text: string): string {
+  return text.replace(INVISIBLE, "")
+}
+
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
@@ -95,7 +108,9 @@ function argText(args: Record<string, unknown> | null): string | null {
   if (!args) return null
   for (const key of ["query", "industry", "country", "slug"]) {
     const value = args[key]
-    if (typeof value === "string" && value.trim()) return value.trim().toLowerCase()
+    if (typeof value !== "string") continue
+    const text = visible(value).trim().toLowerCase()
+    if (text) return text
   }
   return null
 }
@@ -103,7 +118,7 @@ function argText(args: Record<string, unknown> | null): string | null {
 function argSummary(args: Record<string, unknown> | null): string {
   if (!args) return ""
   const entries = Object.entries(args)
-  return entries.length ? clip(JSON.stringify(args), 80) : ""
+  return entries.length ? clip(visible(JSON.stringify(args)), 80) : ""
 }
 
 function tally(values: string[]): McpShare[] {
@@ -179,8 +194,9 @@ export async function getMcpStats(requestHeaders: Headers, includeAll: boolean):
     if (!topCaller || count > topCaller.count) topCaller = { hash, count, isYou: ownHashes.has(hash) }
   }
 
-  const isOwn = (r: McpRow) =>
-    (r.user_agent ?? "").startsWith("ccx-") || (r.caller_month_hash !== null && ownHashes.has(r.caller_month_hash))
+  const isTestAgent = (r: McpRow) => (r.user_agent ?? "").startsWith("ccx-")
+  const isOwnNetwork = (r: McpRow) => r.caller_month_hash !== null && ownHashes.has(r.caller_month_hash)
+  const isOwn = (r: McpRow) => isTestAgent(r) || isOwnNetwork(r)
   const kept = includeAll ? rows : rows.filter((r) => !isOwn(r))
   const calls = kept.filter((r) => r.method === "tools/call")
 
@@ -220,7 +236,7 @@ export async function getMcpStats(requestHeaders: Headers, includeAll: boolean):
     }
   }
 
-  const initClients = tally(kept.filter((r) => r.method === "initialize").map((r) => r.client_name?.trim() || "Unknown"))
+  const initClients = tally(kept.filter((r) => r.method === "initialize").map((r) => visible(r.client_name ?? "").trim() || "Unknown"))
   const allCountries = tally(calls.map((r) => r.country ?? "unknown"))
 
   const lastRow = rows[rows.length - 1]
@@ -236,20 +252,26 @@ export async function getMcpStats(requestHeaders: Headers, includeAll: boolean):
     topCaller,
     daily: [...perDay.entries()].map(([day, count]) => ({ day, calls: count })),
     tools: tally(calls.map((r) => r.tool ?? "unknown")),
-    clients: initClients,
+    clients: initClients.slice(0, MAX_LIST),
+    clientsDistinct: initClients.length,
     clientsTotal: initClients.reduce((sum, c) => sum + c.count, 0),
-    countries: allCountries,
+    countries: allCountries.slice(0, MAX_LIST),
     countriesTotal: calls.length,
     countriesDistinct: allCountries.length,
     topQueries: [...queryGroups.values()]
       .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text))
+      .slice(0, MAX_LIST)
       .map((g) => ({
         tool: g.tool,
         text: g.text,
         count: g.count,
         avgResults: g.resultN ? g.resultSum / g.resultN : null,
       })),
-    problems: [...problemGroups.values()].sort((a, b) => b.count - a.count || a.text.localeCompare(b.text)),
+    queriesDistinct: queryGroups.size,
+    problems: [...problemGroups.values()]
+      .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text))
+      .slice(0, MAX_LIST),
+    problemsDistinct: problemGroups.size,
     recent: kept.slice(0, 50).map((r) => ({
       id: r.id,
       at: r.at,
@@ -261,7 +283,8 @@ export async function getMcpStats(requestHeaders: Headers, includeAll: boolean):
       country: r.country,
       caller: r.caller_month_hash ? r.caller_month_hash.slice(0, 8) : null,
     })),
-    excluded: rows.length - kept.length,
+    excludedByAgent: includeAll ? 0 : rows.filter(isTestAgent).length,
+    excludedByNetwork: includeAll ? 0 : rows.filter((r) => !isTestAgent(r) && isOwnNetwork(r)).length,
     includeAll,
     rowsRead: rows.length,
     truncatedFrom,

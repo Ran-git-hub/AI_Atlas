@@ -32,6 +32,11 @@ const READ_ONLY_ANNOTATIONS = {
   openWorldHint: false,
 } as const
 
+function isCalendarDate(value: string): boolean {
+  const t = Date.parse(`${value}T00:00:00Z`)
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === value
+}
+
 const atlasUrl = (id: string) => `${SITE_ORIGIN}/use-cases/${id}`
 
 const searchInput = z.object({
@@ -53,7 +58,7 @@ const searchInput = z.object({
   since: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .refine((v) => !Number.isNaN(Date.parse(v)), "Not a valid date")
+    .refine(isCalendarDate, "Not a valid date")
     .optional()
     .describe("Only cases added to the Atlas on or after this date (YYYY-MM-DD)."),
   limit: z
@@ -75,7 +80,7 @@ const detailInput = z.object({
 const sinceField = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine((v) => !Number.isNaN(Date.parse(v)), "Not a valid date")
+  .refine(isCalendarDate, "Not a valid date")
   .optional()
 
 const limitField = (fallback: number, max: number) =>

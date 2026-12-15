@@ -45,12 +45,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
+function noNul(value: string): string {
+  return value.replaceAll("\u0000", "")
+}
+
 function str(value: unknown, max = MAX_STRING): string | null {
-  return typeof value === "string" && value ? value.slice(0, max) : null
+  return typeof value === "string" && value ? noNul(value).slice(0, max) || null : null
 }
 
 function cleanValue(value: unknown, depth: number): unknown {
-  if (typeof value === "string") return value.slice(0, MAX_STRING)
+  if (typeof value === "string") return noNul(value).slice(0, MAX_STRING)
   if (typeof value === "number") return Number.isFinite(value) ? value : null
   if (typeof value === "boolean" || value === null) return value
   if (depth >= MAX_DEPTH) return null
@@ -60,7 +64,7 @@ function cleanValue(value: unknown, depth: number): unknown {
     for (const key of Object.keys(value).slice(0, MAX_KEYS)) {
       const v = value[key]
       if (v === undefined || typeof v === "function") continue
-      out[key.slice(0, 60)] = cleanValue(v, depth + 1)
+      out[noNul(key).slice(0, 60)] = cleanValue(v, depth + 1)
     }
     return out
   }

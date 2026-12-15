@@ -19,13 +19,13 @@ export function StatsBar({
   totalUseCases,
   onStatClick = () => {},
 }: StatsBarProps) {
-  // From md up this card sits 8px above the footer bar, which with the bar's
-  // own 8px top padding leaves 16px to the footer text. The bar's height
+  // From md up this card sits 6px above the footer bar, which with the bar's
+  // own 8px top padding leaves 14px to the footer text. The bar's height
   // changes as its links wrap, so the footer publishes its measured height in
   // --globe-footer-height instead of this file guessing breakpoints. Below md
   // the card is the 2x2 grid and sits 4px above the bar instead.
   return (
-    <div className="fixed bottom-[calc(var(--globe-footer-height,124px)_+_var(--stats-gap))] [--stats-gap:4px] left-1/2 z-30 w-[calc(100%-1rem)] max-w-sm -translate-x-1/2 sm:max-w-xl md:w-auto md:max-w-none md:[--stats-gap:8px]">
+    <div className="fixed bottom-[calc(var(--globe-footer-height,124px)_+_var(--stats-gap))] [--stats-gap:4px] left-1/2 z-30 w-[calc(100%-1rem)] max-w-sm -translate-x-1/2 sm:max-w-xl md:w-auto md:max-w-none md:[--stats-gap:6px]">
       {/* Mobile layout */}
       <div className="md:hidden">
         <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-700/50 bg-slate-900/70 p-3 backdrop-blur-md">

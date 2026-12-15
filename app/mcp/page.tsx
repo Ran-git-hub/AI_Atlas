@@ -2,6 +2,8 @@ import { getCachedLatestAtlasDataUpdateCetDisplay } from "@/lib/data"
 import { AtlasAppTopRow } from "@/components/atlas-app-top-row"
 import { AtlasSiteFooter } from "@/components/atlas-site-footer"
 import { pageMetadata } from "@/lib/page-metadata"
+import { ShareRow } from "@/components/share-row"
+import { absoluteUrl } from "@/lib/site-url"
 import { CopyButton } from "./copy-button"
 import { ConnectTabs } from "./connect-tabs"
 
@@ -112,6 +114,12 @@ export default async function McpPage() {
       <div className="mx-auto max-w-4xl space-y-10 px-4 py-8 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]">
         <section className="space-y-4">
           <h1 className="text-2xl font-bold text-[#f5f5f5]">{TITLE}</h1>
+          <ShareRow
+            url={absoluteUrl("/mcp")}
+            title={TITLE}
+            description={DESCRIPTION}
+            emailSubject={`AI Atlas: ${TITLE}`}
+          />
           <p className="text-pretty text-[15px] leading-relaxed text-slate-300">
             Query AI Atlas from your AI assistant. The MCP server gives Claude, Cursor and other MCP clients
             read-only access to the same published data you see on this site: real-world AI use cases, Signals and

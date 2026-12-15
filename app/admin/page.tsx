@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { Activity, Layers3, LogOut, Megaphone, Newspaper, Users } from "lucide-react"
+import { Activity, Layers3, LogOut, Megaphone, Newspaper, Plug, Users } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 import { Toaster } from "@/components/ui/toaster"
 
@@ -40,6 +40,13 @@ const tiles = [
     icon: Users,
     color: "#a78bfa",
     href: "/admin/visitors",
+  },
+  {
+    label: "MCP Usage",
+    description: "Quota, daily calls, tools, clients and what people search for",
+    icon: Plug,
+    color: "#f472b6",
+    href: "/admin/mcp",
   },
 ] as const
 

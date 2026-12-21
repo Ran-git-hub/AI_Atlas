@@ -1,12 +1,12 @@
 import type { NewsItem } from "@/lib/types-news"
 
 export const NEWS_TOPICS = [
-  { value: "models", label: "Models & products" },
-  { value: "agents", label: "Building with agents" },
-  { value: "research", label: "Research & science" },
-  { value: "enterprise", label: "Enterprise & adoption" },
-  { value: "safety", label: "Safety, security & policy" },
-  { value: "work", label: "Work & careers" },
+  { value: "models", label: "Models & products", short: "Models" },
+  { value: "agents", label: "Building with agents", short: "Agents" },
+  { value: "research", label: "Research & science", short: "Research" },
+  { value: "enterprise", label: "Enterprise & adoption", short: "Enterprise" },
+  { value: "safety", label: "Safety, security & policy", short: "Safety & policy" },
+  { value: "work", label: "Work & careers", short: "Work" },
 ] as const
 
 export type NewsTopic = (typeof NEWS_TOPICS)[number]["value"]

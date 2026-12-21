@@ -56,7 +56,7 @@ export default async function NewsPage() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-4xl px-4 py-6 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]">
+      <div className="mx-auto max-w-6xl px-4 py-6 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]">
         <NewsFeed items={items} takeRenders={takeRenders} />
       </div>
 

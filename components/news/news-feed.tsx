@@ -467,6 +467,18 @@ export function NewsFeed({
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
       <aside aria-label="Filters" className="hidden lg:block">
         <div className="sticky top-4 space-y-6">
+          <div className="flex min-h-11 items-center justify-between gap-2 border-b border-slate-800/80 px-3 pb-2">
+            <span className="text-base font-semibold text-slate-100">Filters</span>
+            <button
+              type="button"
+              onClick={resetFilters}
+              disabled={!hasFilters}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-cyan-300 transition-colors hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 disabled:invisible"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+              Clear all
+            </button>
+          </div>
           <FacetList
             name="Topic"
             options={topicOptions}

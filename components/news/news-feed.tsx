@@ -176,7 +176,6 @@ export function NewsFeed({
 }) {
   const [query, setQuery] = useState("")
   const [source, setSource] = useState("all")
-  const [tag, setTag] = useState("all")
   const { topic, format } = useUrlFilters()
   const [sort, setSort] = useState<SortMode>("newest")
   const [pageIndex, setPageIndex] = useState(0)
@@ -257,18 +256,12 @@ export function NewsFeed({
     setActiveRelated([])
   }
 
-  const applyTagFilter = (nextTag: string) => {
-    setTag(nextTag.toLowerCase())
-    setPageIndex(0)
-  }
-
   const baseFiltered = useMemo(
     () =>
       items
         .filter((item) => source === "all" || item.sourceName === source)
-        .filter((item) => tag === "all" || item.tags.some((itemTag) => itemTag.toLowerCase() === tag))
         .filter((item) => matchesQuery(item, queryNorm)),
-    [items, queryNorm, source, tag],
+    [items, queryNorm, source],
   )
 
   const topicCounts = useMemo(
@@ -313,7 +306,7 @@ export function NewsFeed({
   const pageEnd = Math.min(pageStart + pageSize, filtered.length)
   const paginated = filtered.slice(pageStart, pageEnd)
   const hasFilters =
-    queryNorm !== "" || source !== "all" || tag !== "all" || sort !== "newest" || topic !== "all" || format !== "all"
+    queryNorm !== "" || source !== "all" || sort !== "newest" || topic !== "all" || format !== "all"
   const topicTotal = Array.from(topicCounts.values()).reduce((sum, count) => sum + count, 0)
   const formatTotal = Array.from(formatCounts.values()).reduce((sum, count) => sum + count, 0)
   const topicOptions: FacetOption[] = [
@@ -329,7 +322,6 @@ export function NewsFeed({
   const resetFilters = () => {
     setQuery("")
     setSource("all")
-    setTag("all")
     setSort("newest")
     writeUrlFilter("topic", "all")
     writeUrlFilter("format", "all")
@@ -576,7 +568,6 @@ export function NewsFeed({
               }}
             />
           ) : null}
-          {tag !== "all" ? <ActiveFilter label={`Tag: ${tag}`} onClear={() => applyTagFilter("all")} /> : null}
           {hasFilters ? (
             <button
               type="button"
@@ -601,7 +592,6 @@ export function NewsFeed({
                 item={item}
                 render={takeRenders[item.id]}
                 onUseCaseClick={openUseCaseDetail}
-                onTagClick={applyTagFilter}
               />
             ))}
           </div>

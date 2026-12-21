@@ -184,12 +184,10 @@ export function NewsListCard({
   item,
   render,
   onUseCaseClick,
-  onTagClick,
 }: {
   item: NewsItem
   render?: NewsTakeRender
   onUseCaseClick: (id: string) => void | Promise<void>
-  onTagClick: (tag: string) => void
 }) {
   const source = item.sourceName || hostnameFromUrl(item.url) || "Unknown source"
   const externalUrl = hostnameFromUrl(item.url) ? item.url : null
@@ -215,21 +213,6 @@ export function NewsListCard({
       <p className="whitespace-pre-wrap text-base leading-relaxed text-slate-300">{sourceSummary}</p>
     </div>
   )
-  const tagsContent =
-    item.tags.length > 0 ? (
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {item.tags.map((tag) => (
-          <button
-            key={tag}
-            type="button"
-            onClick={() => onTagClick(tag)}
-            className="rounded bg-cyan-500/10 px-2 py-0.5 text-xs font-medium text-cyan-300 transition-colors hover:bg-cyan-500/20 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40"
-          >
-            {tag}
-          </button>
-        ))}
-      </div>
-    ) : null
   const imageContent = (
     <div className="flex min-w-0 justify-start sm:justify-end">
       <NewsCardImage articleUrl={externalUrl} sourceName={source} />
@@ -248,7 +231,6 @@ export function NewsListCard({
         ) : (
           textContent
         )}
-        {tagsContent}
       </div>
 
       {externalUrl ? (

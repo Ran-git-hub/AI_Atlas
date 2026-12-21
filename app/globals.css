@@ -142,8 +142,8 @@ body {
   color-scheme: dark;
   scrollbar-width: thin;
   scrollbar-color: rgba(34, 211, 238, 0.65) rgb(15, 23, 42);
-  /* With `scrollbar-gutter: stable`, `100vw` / `innerWidth` can exceed the paint width — clip X overflow and paint the gutter the same as the globe shell. */
-  overflow-x: hidden;
+  /* With `scrollbar-gutter: stable`, `100vw` / `innerWidth` can exceed the paint width — clip X overflow and paint the gutter the same as the globe shell. `clip`, not `hidden`: hidden makes html and body scroll containers, which stops `position: sticky` from working on any page. */
+  overflow-x: clip;
   background-color: rgb(2, 10, 24);
 }
 

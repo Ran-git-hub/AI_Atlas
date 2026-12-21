@@ -1,7 +1,7 @@
 "use client"
 
-import { ArrowUp, Search, X } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { ArrowUp, Search, SlidersHorizontal, X } from "lucide-react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { UseCaseCatalogRow } from "@/lib/types"
 import type { RelatedCard } from "@/lib/data"
 import type { RelatedUseCase } from "@/lib/related-use-cases"
@@ -15,6 +15,18 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { NewsListCard } from "@/components/news/news-list-card"
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import {
+  NEWS_FORMATS,
+  NEWS_TOPICS,
+  isNewsFormat,
+  isNewsTopic,
+  newsFormat,
+  newsTopicLabel,
+  type NewsFormat,
+  type NewsTopic,
+} from "@/lib/news-topics"
+import { cn } from "@/lib/utils"
 import { UseCaseIndexDetailModalPortal } from "@/components/use-cases/use-case-index-detail-modal"
 
 type SortMode = "newest" | "oldest" | "source"
@@ -44,15 +56,115 @@ function sourceOptions(items: NewsItem[]): string[] {
   )
 }
 
-function tagOptions(items: NewsItem[]): string[] {
-  const tags = new Map<string, string>()
-  for (const item of items) {
-    for (const tag of item.tags) {
-      const key = tag.toLowerCase()
-      if (!tags.has(key)) tags.set(key, tag)
-    }
+const URL_CHANGE_EVENT = "signals-filter-change"
+
+function subscribeToUrl(onChange: () => void) {
+  window.addEventListener("popstate", onChange)
+  window.addEventListener(URL_CHANGE_EVENT, onChange)
+  return () => {
+    window.removeEventListener("popstate", onChange)
+    window.removeEventListener(URL_CHANGE_EVENT, onChange)
   }
-  return Array.from(tags.values()).sort((a, b) => a.localeCompare(b))
+}
+
+/** Topic and format live in the URL so a filtered view can be shared; the server render shows "All". */
+function useUrlFilters(): { topic: NewsTopic | "all"; format: NewsFormat | "all" } {
+  const search = useSyncExternalStore(
+    subscribeToUrl,
+    () => window.location.search,
+    () => "",
+  )
+  const params = new URLSearchParams(search)
+  const topic = params.get("topic")
+  const format = params.get("format")
+  return {
+    topic: isNewsTopic(topic) ? topic : "all",
+    format: isNewsFormat(format) ? format : "all",
+  }
+}
+
+function writeUrlFilter(key: "topic" | "format", value: string) {
+  const url = new URL(window.location.href)
+  if (value === "all") url.searchParams.delete(key)
+  else url.searchParams.set(key, value)
+  window.history.replaceState(window.history.state, "", url)
+  window.dispatchEvent(new Event(URL_CHANGE_EVENT))
+}
+
+function countBy<T extends string>(items: NewsItem[], key: (item: NewsItem) => T | null): Map<T, number> {
+  const counts = new Map<T, number>()
+  for (const item of items) {
+    const value = key(item)
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
+  return counts
+}
+
+type FacetOption = { value: string; label: string; count: number }
+
+function FacetList({
+  name,
+  options,
+  selected,
+  onSelect,
+}: {
+  name: string
+  options: FacetOption[]
+  selected: string
+  onSelect: (value: string) => void
+}) {
+  const max = Math.max(1, ...options.filter((option) => option.value !== "all").map((option) => option.count))
+  return (
+    <div role="group" aria-label={name}>
+      <h2 className="mb-1.5 px-3 text-sm font-semibold text-slate-200">{name}</h2>
+      <ul className="space-y-0.5">
+        {options.map((option) => {
+          const active = selected === option.value
+          return (
+            <li key={option.value}>
+              <button
+                type="button"
+                aria-pressed={active}
+                disabled={option.count === 0 && !active}
+                onClick={() => onSelect(option.value)}
+                className={cn(
+                  "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 disabled:cursor-default disabled:opacity-40",
+                  active ? "bg-cyan-500/15 text-cyan-100" : "text-slate-300 enabled:hover:bg-white/[0.05] enabled:hover:text-slate-100",
+                )}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{option.label}</span>
+                  {option.value !== "all" ? (
+                    <span aria-hidden="true" className="mt-1 block h-1 rounded-full bg-white/[0.06]">
+                      <span
+                        className={cn("block h-full rounded-full", active ? "bg-cyan-400" : "bg-cyan-500/40")}
+                        style={{ width: `${Math.max(2, (option.count / max) * 100)}%` }}
+                      />
+                    </span>
+                  ) : null}
+                </span>
+                <span className="shrink-0 tabular-nums text-slate-500">{option.count}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function ActiveFilter({ label, onClear }: { label: string; onClear: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClear}
+      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-slate-700 bg-[#1a1a1a] px-3 text-sm text-slate-200 transition-colors hover:border-cyan-500/50 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40"
+    >
+      {label}
+      <X className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+      <span className="sr-only">Remove filter</span>
+    </button>
+  )
 }
 
 export function NewsFeed({
@@ -64,17 +176,17 @@ export function NewsFeed({
 }) {
   const [query, setQuery] = useState("")
   const [source, setSource] = useState("all")
-  const [tag, setTag] = useState("all")
+  const { topic, format } = useUrlFilters()
   const [sort, setSort] = useState<SortMode>("newest")
   const [pageIndex, setPageIndex] = useState(0)
   const [pageSize, setPageSize] = useState(20)
   const [showBackToTop, setShowBackToTop] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [activeDetail, setActiveDetail] = useState<UseCaseCatalogRow | null>(null)
   const [activeRelated, setActiveRelated] = useState<RelatedUseCase[]>([])
   const [detailHistory, setDetailHistory] = useState<{ row: UseCaseCatalogRow; related: RelatedUseCase[] }[]>([])
 
   const sources = useMemo(() => sourceOptions(items), [items])
-  const tags = useMemo(() => tagOptions(items), [items])
   const queryNorm = normalizeText(query)
   // The catalog no longer travels with the page, so both the case and its
   // related list come from the API. It answers with fieldEntries too, which the
@@ -144,16 +256,28 @@ export function NewsFeed({
     setActiveRelated([])
   }
 
-  const applyTagFilter = (nextTag: string) => {
-    setTag(nextTag.toLowerCase())
-    setPageIndex(0)
-  }
+  const baseFiltered = useMemo(
+    () =>
+      items
+        .filter((item) => source === "all" || item.sourceName === source)
+        .filter((item) => matchesQuery(item, queryNorm)),
+    [items, queryNorm, source],
+  )
+
+  const inFormat = useMemo(
+    () => baseFiltered.filter((item) => format === "all" || newsFormat(item) === format),
+    [baseFiltered, format],
+  )
+  const topicCounts = useMemo(() => countBy(inFormat, (item) => item.category), [inFormat])
+  const formatCounts = useMemo(
+    () => countBy(baseFiltered.filter((item) => topic === "all" || item.category === topic), newsFormat),
+    [baseFiltered, topic],
+  )
 
   const filtered = useMemo(() => {
-    const next = items
-      .filter((item) => source === "all" || item.sourceName === source)
-      .filter((item) => tag === "all" || item.tags.some((itemTag) => itemTag.toLowerCase() === tag))
-      .filter((item) => matchesQuery(item, queryNorm))
+    const next = baseFiltered
+      .filter((item) => topic === "all" || item.category === topic)
+      .filter((item) => format === "all" || newsFormat(item) === format)
 
     next.sort((a, b) => {
       if (sort === "oldest") return newsTime(a) - newsTime(b)
@@ -165,14 +289,45 @@ export function NewsFeed({
     })
 
     return next
-  }, [items, queryNorm, source, sort, tag])
+  }, [baseFiltered, format, sort, topic])
+
+  const selectTopic = (next: NewsTopic | "all") => {
+    writeUrlFilter("topic", next)
+    setPageIndex(0)
+  }
+
+  const selectFormat = (next: NewsFormat | "all") => {
+    writeUrlFilter("format", next)
+    setPageIndex(0)
+  }
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const safePageIndex = Math.min(pageIndex, totalPages - 1)
   const pageStart = safePageIndex * pageSize
   const pageEnd = Math.min(pageStart + pageSize, filtered.length)
   const paginated = filtered.slice(pageStart, pageEnd)
-  const hasFilters = queryNorm !== "" || source !== "all" || tag !== "all" || sort !== "newest"
+  const hasFilters =
+    queryNorm !== "" || source !== "all" || sort !== "newest" || topic !== "all" || format !== "all"
+  const topicTotal = inFormat.length
+  const formatTotal = Array.from(formatCounts.values()).reduce((sum, count) => sum + count, 0)
+  const topicOptions: FacetOption[] = [
+    { value: "all", label: "All topics", count: topicTotal },
+    ...NEWS_TOPICS.map((option) => ({ value: option.value, label: option.label, count: topicCounts.get(option.value) ?? 0 })),
+  ]
+  const formatOptions: FacetOption[] = [
+    { value: "all", label: "All formats", count: formatTotal },
+    ...NEWS_FORMATS.map((option) => ({ value: option.value, label: option.label, count: formatCounts.get(option.value) ?? 0 })),
+  ]
+  const sheetFilterCount = (format !== "all" ? 1 : 0) + (source !== "all" ? 1 : 0) + (sort !== "newest" ? 1 : 0)
+
+  const resetFilters = () => {
+    setQuery("")
+    setSource("all")
+    setSort("newest")
+    writeUrlFilter("topic", "all")
+    writeUrlFilter("format", "all")
+    setPageIndex(0)
+  }
 
   if (pageIndex > totalPages - 1) setPageIndex(totalPages - 1)
 
@@ -191,7 +346,7 @@ export function NewsFeed({
         }`}
       >
         <p className="text-slate-400">
-          Showing {paginated.length} / {filtered.length} filtered signals
+          Showing {pageStart + 1}–{pageEnd} of {filtered.length}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Select
@@ -258,122 +413,244 @@ export function NewsFeed({
     )
   }
 
+  const sourceSelect = (
+    <Select
+      value={source}
+      onValueChange={(value) => {
+        setSource(value)
+        setPageIndex(0)
+      }}
+    >
+      <SelectTrigger aria-label="Source" className="h-11 w-full border-slate-800 bg-[#1a1a1a] text-slate-100 focus:ring-cyan-500/20">
+        <SelectValue placeholder="Source" />
+      </SelectTrigger>
+      <SelectContent className="border-slate-800 bg-slate-950 text-slate-100">
+        <SelectItem value="all">All sources</SelectItem>
+        {sources.map((name) => (
+          <SelectItem key={name} value={name}>
+            {name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+
+  const sortSelect = (
+    <Select
+      value={sort}
+      onValueChange={(value) => {
+        setSort(value as SortMode)
+        setPageIndex(0)
+      }}
+    >
+      <SelectTrigger aria-label="Sort" className="h-11 w-full border-slate-800 bg-[#1a1a1a] text-slate-100 focus:ring-cyan-500/20">
+        <SelectValue placeholder="Sort" />
+      </SelectTrigger>
+      <SelectContent className="border-slate-800 bg-slate-950 text-slate-100">
+        <SelectItem value="newest">Newest first</SelectItem>
+        <SelectItem value="oldest">Oldest first</SelectItem>
+        <SelectItem value="source">By source</SelectItem>
+      </SelectContent>
+    </Select>
+  )
+
+  const fieldLabel = "mb-1.5 block px-3 text-sm font-semibold text-slate-200"
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-4 md:flex-row md:items-center">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-          <Input
-            type="search"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              setPageIndex(0)
-            }}
-            placeholder="Search title, summary, source, or tag"
-            className="border-slate-800 bg-[#1a1a1a] pl-11 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:border-cyan-500/60 focus-visible:ring-cyan-500/20"
-          />
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-          <Select
-            value={source}
-            onValueChange={(value) => {
-              setSource(value)
-              setPageIndex(0)
-            }}
-          >
-            <SelectTrigger className="w-full border-slate-800 bg-[#1a1a1a] text-slate-100 focus:ring-cyan-500/20 sm:w-[170px]">
-              <SelectValue placeholder="Source" />
-            </SelectTrigger>
-            <SelectContent className="border-slate-800 bg-slate-950 text-slate-100">
-              <SelectItem value="all">All sources</SelectItem>
-              {sources.map((name) => (
-                <SelectItem key={name} value={name}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select
-            value={tag}
-            onValueChange={(value) => {
-              setTag(value)
-              setPageIndex(0)
-            }}
-          >
-            <SelectTrigger className="w-full border-slate-800 bg-[#1a1a1a] text-slate-100 focus:ring-cyan-500/20 sm:w-[150px]">
-              <SelectValue placeholder="Tag" />
-            </SelectTrigger>
-            <SelectContent className="border-slate-800 bg-slate-950 text-slate-100">
-              <SelectItem value="all">All tags</SelectItem>
-              {tags.map((name) => (
-                <SelectItem key={name} value={name.toLowerCase()}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select
-            value={sort}
-            onValueChange={(value) => {
-              setSort(value as SortMode)
-              setPageIndex(0)
-            }}
-          >
-            <SelectTrigger className="w-full border-slate-800 bg-[#1a1a1a] text-slate-100 focus:ring-cyan-500/20 sm:w-[150px]">
-              <SelectValue placeholder="Sort" />
-            </SelectTrigger>
-            <SelectContent className="border-slate-800 bg-slate-950 text-slate-100">
-              <SelectItem value="newest">Newest first</SelectItem>
-              <SelectItem value="oldest">Oldest first</SelectItem>
-              <SelectItem value="source">By source</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {hasFilters ? (
+    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
+      <aside aria-label="Filters" className="hidden lg:block">
+        <div className="sticky top-4 max-h-[calc(100dvh-2rem)] space-y-6 overflow-y-auto overscroll-contain pb-2 [scrollbar-width:thin]">
+          <div className="flex min-h-11 items-center justify-between gap-2 border-b border-slate-800/80 px-3 pb-2">
+            <span className="text-base font-semibold text-slate-100">Filters</span>
             <button
               type="button"
-              onClick={() => {
-                setQuery("")
-                setSource("all")
-                setTag("all")
-                setSort("newest")
-                setPageIndex(0)
-              }}
-              className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-slate-800 bg-[#1a1a1a] px-3 text-sm font-medium text-slate-300 transition-colors hover:border-cyan-500/40 hover:text-cyan-300"
+              onClick={resetFilters}
+              disabled={!hasFilters}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-cyan-300 transition-colors hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 disabled:invisible"
             >
-              <X className="h-4 w-4" />
-              Reset
+              <X className="h-4 w-4" aria-hidden="true" />
+              Clear all
+            </button>
+          </div>
+          <FacetList
+            name="Topic"
+            options={topicOptions}
+            selected={topic}
+            onSelect={(value) => selectTopic(value as NewsTopic | "all")}
+          />
+          <FacetList
+            name="Format"
+            options={formatOptions}
+            selected={format}
+            onSelect={(value) => selectFormat(value as NewsFormat | "all")}
+          />
+          <div>
+            <span className={fieldLabel}>Source</span>
+            {sourceSelect}
+          </div>
+          <div>
+            <span className={fieldLabel}>Sort</span>
+            {sortSelect}
+          </div>
+          {showBackToTop ? (
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md border border-cyan-500/35 bg-[#101820] text-sm font-medium text-cyan-200 transition-colors hover:border-cyan-400/70 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/45"
+            >
+              <ArrowUp className="h-4 w-4" aria-hidden="true" />
+              Back to top
             </button>
           ) : null}
         </div>
+      </aside>
+
+      <div className="min-w-0 space-y-4">
+        <div className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setPageIndex(0)
+              }}
+              placeholder="Search signals"
+              aria-label="Search signals"
+              className="h-11 border-slate-800 bg-[#1a1a1a] pl-11 text-base text-slate-100 placeholder:text-slate-500 focus-visible:border-cyan-500/60 focus-visible:ring-cyan-500/20 md:text-sm"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setFiltersOpen(true)}
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md border border-slate-800 bg-[#1a1a1a] px-3.5 text-sm font-medium text-slate-200 transition-colors hover:border-cyan-500/40 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 lg:hidden"
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            Filters
+            {sheetFilterCount > 0 ? (
+              <span className="rounded-full bg-cyan-500/20 px-1.5 text-xs tabular-nums text-cyan-200">{sheetFilterCount}</span>
+            ) : null}
+          </button>
+        </div>
+
+        <ul aria-label="Topic" className="flex flex-wrap gap-2 lg:hidden">
+          {topicOptions.map((option) => {
+            const active = topic === option.value
+            const short = option.value === "all" ? "All" : NEWS_TOPICS.find((t) => t.value === option.value)?.short ?? option.label
+            return (
+              <li key={option.value}>
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => selectTopic(option.value as NewsTopic | "all")}
+                  className={cn(
+                    "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40",
+                    active
+                      ? "border-cyan-400/70 bg-cyan-500/15 text-cyan-100"
+                      : "border-slate-800 bg-[#1a1a1a] text-slate-300 hover:border-cyan-500/40 hover:text-cyan-300",
+                  )}
+                >
+                  {short}
+                  <span className="text-xs tabular-nums text-slate-500">{option.count}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/80 pb-4">
+          <p className="mr-1 text-sm font-semibold text-slate-200" aria-live="polite">
+            {filtered.length} {filtered.length === 1 ? "signal" : "signals"}
+          </p>
+          {topic !== "all" ? <ActiveFilter label={newsTopicLabel(topic)} onClear={() => selectTopic("all")} /> : null}
+          {format !== "all" ? (
+            <ActiveFilter
+              label={NEWS_FORMATS.find((option) => option.value === format)?.label ?? format}
+              onClear={() => selectFormat("all")}
+            />
+          ) : null}
+          {source !== "all" ? (
+            <ActiveFilter
+              label={source}
+              onClear={() => {
+                setSource("all")
+                setPageIndex(0)
+              }}
+            />
+          ) : null}
+          {hasFilters ? (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="min-h-9 px-2 text-sm font-medium text-cyan-300 transition-colors hover:text-cyan-100"
+            >
+              Clear all
+            </button>
+          ) : null}
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="rounded-lg border border-slate-800 bg-[#1a1a1a] px-5 py-10 text-center">
+            <h2 className="mb-1 text-base font-semibold text-[#f5f5f5]">No matching signals</h2>
+            <p className="text-sm text-slate-400">Remove a filter or try another search.</p>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {paginated.map((item) => (
+              <NewsListCard
+                key={item.id}
+                item={item}
+                render={takeRenders[item.id]}
+                onUseCaseClick={openUseCaseDetail}
+              />
+            ))}
+          </div>
+        )}
+
+        {paginationControls(true)}
       </div>
 
-      {paginationControls()}
-
-      {filtered.length === 0 ? (
-        <div className="rounded-lg border border-slate-800 bg-[#1a1a1a] px-5 py-10 text-center">
-          <h2 className="mb-1 text-base font-semibold text-[#f5f5f5]">No matching news</h2>
-          <p className="text-sm text-slate-400">Try another source or search term.</p>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {paginated.map((item) => (
-            <NewsListCard
-              key={item.id}
-              item={item}
-              render={takeRenders[item.id]}
-              onUseCaseClick={openUseCaseDetail}
-              onTagClick={applyTagFilter}
+      <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto border-slate-800 bg-[#141414] pb-[max(1rem,env(safe-area-inset-bottom,0px))] text-slate-100">
+          <SheetHeader>
+            <SheetTitle className="text-slate-100">Filters</SheetTitle>
+          </SheetHeader>
+          <div className="space-y-6 px-4">
+            <FacetList
+              name="Format"
+              options={formatOptions}
+              selected={format}
+              onSelect={(value) => selectFormat(value as NewsFormat | "all")}
             />
-          ))}
-        </div>
-      )}
-
-      {paginationControls(true)}
+            <div>
+              <span className={fieldLabel}>Source</span>
+              {sourceSelect}
+            </div>
+            <div>
+              <span className={fieldLabel}>Sort</span>
+              {sortSelect}
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="h-11 flex-1 rounded-md border border-slate-700 text-sm font-medium text-slate-200 transition-colors hover:border-cyan-500/40"
+              >
+                Clear all
+              </button>
+              <SheetClose asChild>
+                <button
+                  type="button"
+                  className="h-11 flex-[2] rounded-md bg-cyan-500 text-sm font-semibold text-slate-950 transition-colors hover:bg-cyan-400"
+                >
+                  Show {filtered.length} {filtered.length === 1 ? "signal" : "signals"}
+                </button>
+              </SheetClose>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {activeDetail ? (
         <UseCaseIndexDetailModalPortal
@@ -390,7 +667,7 @@ export function NewsFeed({
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom,0px))] left-[min(calc(100vw-5.75rem),calc(50%+28rem+0.75rem))] z-40 inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-cyan-500/35 bg-[#101820]/95 px-3 text-xs font-semibold text-cyan-200 shadow-[0_14px_36px_rgba(0,0,0,0.35)] transition-colors hover:border-cyan-400/70 hover:bg-[#13222b] hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/45"
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] z-40 inline-flex lg:hidden h-10 items-center justify-center gap-1.5 rounded-full border border-cyan-500/35 bg-[#101820]/95 px-3 text-xs font-semibold text-cyan-200 shadow-[0_14px_36px_rgba(0,0,0,0.35)] transition-colors hover:border-cyan-400/70 hover:bg-[#13222b] hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/45"
           aria-label="Back to top"
           title="Back to top"
         >

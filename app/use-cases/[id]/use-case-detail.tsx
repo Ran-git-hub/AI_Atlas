@@ -318,7 +318,7 @@ export function UseCaseDetail({
             ) : null}
           </div>
 
-          <aside className="lg:sticky lg:top-4">
+          <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-width:thin]">
             <div className="rounded-xl border border-slate-800 bg-[#1a1a1a] p-4">
               <h2 className="text-base font-semibold text-[#f5f5f5]">
                 Related use cases

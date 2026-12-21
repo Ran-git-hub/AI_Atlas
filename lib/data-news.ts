@@ -114,7 +114,7 @@ export async function getNewsItems(): Promise<NewsItem[]> {
 
 export const getCachedNewsItems = unstable_cache(
   async () => getNewsItems(),
-  ["news-items-v1"],
+  ["news-items-v2"],
   { revalidate: 86400, tags: [CACHE_TAGS.news] },
 )
 

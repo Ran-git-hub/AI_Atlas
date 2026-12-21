@@ -264,10 +264,11 @@ export function NewsFeed({
     [items, queryNorm, source],
   )
 
-  const topicCounts = useMemo(
-    () => countBy(baseFiltered.filter((item) => format === "all" || newsFormat(item) === format), (item) => item.category),
+  const inFormat = useMemo(
+    () => baseFiltered.filter((item) => format === "all" || newsFormat(item) === format),
     [baseFiltered, format],
   )
+  const topicCounts = useMemo(() => countBy(inFormat, (item) => item.category), [inFormat])
   const formatCounts = useMemo(
     () => countBy(baseFiltered.filter((item) => topic === "all" || item.category === topic), newsFormat),
     [baseFiltered, topic],
@@ -307,7 +308,7 @@ export function NewsFeed({
   const paginated = filtered.slice(pageStart, pageEnd)
   const hasFilters =
     queryNorm !== "" || source !== "all" || sort !== "newest" || topic !== "all" || format !== "all"
-  const topicTotal = Array.from(topicCounts.values()).reduce((sum, count) => sum + count, 0)
+  const topicTotal = inFormat.length
   const formatTotal = Array.from(formatCounts.values()).reduce((sum, count) => sum + count, 0)
   const topicOptions: FacetOption[] = [
     { value: "all", label: "All topics", count: topicTotal },
@@ -458,7 +459,7 @@ export function NewsFeed({
   return (
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
       <aside aria-label="Filters" className="hidden lg:block">
-        <div className="sticky top-4 space-y-6">
+        <div className="sticky top-4 max-h-[calc(100dvh-2rem)] space-y-6 overflow-y-auto overscroll-contain pb-2 [scrollbar-width:thin]">
           <div className="flex min-h-11 items-center justify-between gap-2 border-b border-slate-800/80 px-3 pb-2">
             <span className="text-base font-semibold text-slate-100">Filters</span>
             <button
@@ -491,6 +492,16 @@ export function NewsFeed({
             <span className={fieldLabel}>Sort</span>
             {sortSelect}
           </div>
+          {showBackToTop ? (
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md border border-cyan-500/35 bg-[#101820] text-sm font-medium text-cyan-200 transition-colors hover:border-cyan-400/70 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/45"
+            >
+              <ArrowUp className="h-4 w-4" aria-hidden="true" />
+              Back to top
+            </button>
+          ) : null}
         </div>
       </aside>
 
@@ -656,7 +667,7 @@ export function NewsFeed({
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom,0px))] left-[min(calc(100vw-5.75rem),calc(50%+28rem+0.75rem))] z-40 inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-cyan-500/35 bg-[#101820]/95 px-3 text-xs font-semibold text-cyan-200 shadow-[0_14px_36px_rgba(0,0,0,0.35)] transition-colors hover:border-cyan-400/70 hover:bg-[#13222b] hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/45"
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] z-40 inline-flex lg:hidden h-10 items-center justify-center gap-1.5 rounded-full border border-cyan-500/35 bg-[#101820]/95 px-3 text-xs font-semibold text-cyan-200 shadow-[0_14px_36px_rgba(0,0,0,0.35)] transition-colors hover:border-cyan-400/70 hover:bg-[#13222b] hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/45"
           aria-label="Back to top"
           title="Back to top"
         >

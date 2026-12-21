@@ -6,6 +6,7 @@ import { topicPhrase, truncatePhrase } from "@/lib/news-take-render"
 import { NewsCardImage } from "@/components/news/news-card-image"
 
 import { formatAtlasDate } from "@/lib/format-date"
+import { newsTopicLabel } from "@/lib/news-topics"
 function formatNewsDate(item: NewsItem): string {
   const iso = item.createdAt ?? item.publishedAt
   if (!iso) return "Date unavailable"
@@ -199,6 +200,12 @@ export function NewsListCard({
         <span className="break-words text-cyan-400">{source}</span>
         <span className="text-slate-600">·</span>
         <span>{formatNewsDate(item)}</span>
+        {item.category ? (
+          <>
+            <span className="text-slate-600">·</span>
+            <span className="text-slate-300">{newsTopicLabel(item.category)}</span>
+          </>
+        ) : null}
       </div>
 
       <h3 className="mb-2 text-pretty text-xl font-semibold leading-snug text-[#f5f5f5] transition-colors group-hover:text-cyan-400">

@@ -1,7 +1,7 @@
 "use client"
 
 import { ArrowUp, Search, X } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { UseCaseCatalogRow } from "@/lib/types"
 import type { RelatedCard } from "@/lib/data"
 import type { RelatedUseCase } from "@/lib/related-use-cases"
@@ -15,6 +15,16 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { NewsListCard } from "@/components/news/news-list-card"
+import {
+  NEWS_FORMATS,
+  NEWS_TOPICS,
+  isNewsFormat,
+  isNewsTopic,
+  newsFormat,
+  type NewsFormat,
+  type NewsTopic,
+} from "@/lib/news-topics"
+import { cn } from "@/lib/utils"
 import { UseCaseIndexDetailModalPortal } from "@/components/use-cases/use-case-index-detail-modal"
 
 type SortMode = "newest" | "oldest" | "source"
@@ -44,15 +54,48 @@ function sourceOptions(items: NewsItem[]): string[] {
   )
 }
 
-function tagOptions(items: NewsItem[]): string[] {
-  const tags = new Map<string, string>()
-  for (const item of items) {
-    for (const tag of item.tags) {
-      const key = tag.toLowerCase()
-      if (!tags.has(key)) tags.set(key, tag)
-    }
+const URL_CHANGE_EVENT = "signals-filter-change"
+
+function subscribeToUrl(onChange: () => void) {
+  window.addEventListener("popstate", onChange)
+  window.addEventListener(URL_CHANGE_EVENT, onChange)
+  return () => {
+    window.removeEventListener("popstate", onChange)
+    window.removeEventListener(URL_CHANGE_EVENT, onChange)
   }
-  return Array.from(tags.values()).sort((a, b) => a.localeCompare(b))
+}
+
+/** Topic and format live in the URL so a filtered view can be shared; the server render shows "All". */
+function useUrlFilters(): { topic: NewsTopic | "all"; format: NewsFormat | "all" } {
+  const search = useSyncExternalStore(
+    subscribeToUrl,
+    () => window.location.search,
+    () => "",
+  )
+  const params = new URLSearchParams(search)
+  const topic = params.get("topic")
+  const format = params.get("format")
+  return {
+    topic: isNewsTopic(topic) ? topic : "all",
+    format: isNewsFormat(format) ? format : "all",
+  }
+}
+
+function writeUrlFilter(key: "topic" | "format", value: string) {
+  const url = new URL(window.location.href)
+  if (value === "all") url.searchParams.delete(key)
+  else url.searchParams.set(key, value)
+  window.history.replaceState(window.history.state, "", url)
+  window.dispatchEvent(new Event(URL_CHANGE_EVENT))
+}
+
+function countBy<T extends string>(items: NewsItem[], key: (item: NewsItem) => T | null): Map<T, number> {
+  const counts = new Map<T, number>()
+  for (const item of items) {
+    const value = key(item)
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
+  return counts
 }
 
 export function NewsFeed({
@@ -65,6 +108,15 @@ export function NewsFeed({
   const [query, setQuery] = useState("")
   const [source, setSource] = useState("all")
   const [tag, setTag] = useState("all")
+  const { topic, format } = useUrlFilters()
+  const topicNavRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const nav = topicNavRef.current
+    const active = nav?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return
+    nav.scrollLeft = Math.max(0, active.offsetLeft - nav.offsetLeft - 16)
+  }, [topic])
   const [sort, setSort] = useState<SortMode>("newest")
   const [pageIndex, setPageIndex] = useState(0)
   const [pageSize, setPageSize] = useState(20)
@@ -74,7 +126,6 @@ export function NewsFeed({
   const [detailHistory, setDetailHistory] = useState<{ row: UseCaseCatalogRow; related: RelatedUseCase[] }[]>([])
 
   const sources = useMemo(() => sourceOptions(items), [items])
-  const tags = useMemo(() => tagOptions(items), [items])
   const queryNorm = normalizeText(query)
   // The catalog no longer travels with the page, so both the case and its
   // related list come from the API. It answers with fieldEntries too, which the
@@ -149,11 +200,28 @@ export function NewsFeed({
     setPageIndex(0)
   }
 
+  const baseFiltered = useMemo(
+    () =>
+      items
+        .filter((item) => source === "all" || item.sourceName === source)
+        .filter((item) => tag === "all" || item.tags.some((itemTag) => itemTag.toLowerCase() === tag))
+        .filter((item) => matchesQuery(item, queryNorm)),
+    [items, queryNorm, source, tag],
+  )
+
+  const topicCounts = useMemo(
+    () => countBy(baseFiltered.filter((item) => format === "all" || newsFormat(item) === format), (item) => item.category),
+    [baseFiltered, format],
+  )
+  const formatCounts = useMemo(
+    () => countBy(baseFiltered.filter((item) => topic === "all" || item.category === topic), newsFormat),
+    [baseFiltered, topic],
+  )
+
   const filtered = useMemo(() => {
-    const next = items
-      .filter((item) => source === "all" || item.sourceName === source)
-      .filter((item) => tag === "all" || item.tags.some((itemTag) => itemTag.toLowerCase() === tag))
-      .filter((item) => matchesQuery(item, queryNorm))
+    const next = baseFiltered
+      .filter((item) => topic === "all" || item.category === topic)
+      .filter((item) => format === "all" || newsFormat(item) === format)
 
     next.sort((a, b) => {
       if (sort === "oldest") return newsTime(a) - newsTime(b)
@@ -165,14 +233,27 @@ export function NewsFeed({
     })
 
     return next
-  }, [items, queryNorm, source, sort, tag])
+  }, [baseFiltered, format, sort, topic])
+
+  const selectTopic = (next: NewsTopic | "all") => {
+    writeUrlFilter("topic", next)
+    setPageIndex(0)
+  }
+
+  const selectFormat = (next: NewsFormat | "all") => {
+    writeUrlFilter("format", next)
+    setPageIndex(0)
+  }
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const safePageIndex = Math.min(pageIndex, totalPages - 1)
   const pageStart = safePageIndex * pageSize
   const pageEnd = Math.min(pageStart + pageSize, filtered.length)
   const paginated = filtered.slice(pageStart, pageEnd)
-  const hasFilters = queryNorm !== "" || source !== "all" || tag !== "all" || sort !== "newest"
+  const hasFilters =
+    queryNorm !== "" || source !== "all" || tag !== "all" || sort !== "newest" || topic !== "all" || format !== "all"
+  const topicTotal = Array.from(topicCounts.values()).reduce((sum, count) => sum + count, 0)
+  const formatTotal = Array.from(formatCounts.values()).reduce((sum, count) => sum + count, 0)
 
   if (pageIndex > totalPages - 1) setPageIndex(totalPages - 1)
 
@@ -297,26 +378,6 @@ export function NewsFeed({
           </Select>
 
           <Select
-            value={tag}
-            onValueChange={(value) => {
-              setTag(value)
-              setPageIndex(0)
-            }}
-          >
-            <SelectTrigger className="w-full border-slate-800 bg-[#1a1a1a] text-slate-100 focus:ring-cyan-500/20 sm:w-[150px]">
-              <SelectValue placeholder="Tag" />
-            </SelectTrigger>
-            <SelectContent className="border-slate-800 bg-slate-950 text-slate-100">
-              <SelectItem value="all">All tags</SelectItem>
-              {tags.map((name) => (
-                <SelectItem key={name} value={name.toLowerCase()}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select
             value={sort}
             onValueChange={(value) => {
               setSort(value as SortMode)
@@ -341,6 +402,8 @@ export function NewsFeed({
                 setSource("all")
                 setTag("all")
                 setSort("newest")
+                writeUrlFilter("topic", "all")
+                writeUrlFilter("format", "all")
                 setPageIndex(0)
               }}
               className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-slate-800 bg-[#1a1a1a] px-3 text-sm font-medium text-slate-300 transition-colors hover:border-cyan-500/40 hover:text-cyan-300"
@@ -352,12 +415,70 @@ export function NewsFeed({
         </div>
       </div>
 
+      <nav ref={topicNavRef} aria-label="Topics" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden">
+        <ul className="flex w-max gap-2 sm:w-auto sm:flex-wrap">
+          {[{ value: "all" as const, label: "All", count: topicTotal }, ...NEWS_TOPICS.map((option) => ({ ...option, count: topicCounts.get(option.value) ?? 0 }))].map(
+            (option) => (
+              <li key={option.value}>
+                <button
+                  type="button"
+                  aria-pressed={topic === option.value}
+                  onClick={() => selectTopic(option.value)}
+                  className={cn(
+                    "inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40",
+                    topic === option.value
+                      ? "border-cyan-400/70 bg-cyan-500/15 text-cyan-200"
+                      : "border-slate-800 bg-[#1a1a1a] text-slate-300 hover:border-cyan-500/40 hover:text-cyan-300",
+                  )}
+                >
+                  {option.label}
+                  <span className="text-xs tabular-nums text-slate-500">{option.count}</span>
+                </button>
+              </li>
+            ),
+          )}
+        </ul>
+      </nav>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Format" className="inline-flex max-w-full overflow-x-auto rounded-md border border-slate-800 bg-[#1a1a1a] p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {[{ value: "all" as const, label: "All formats", count: formatTotal }, ...NEWS_FORMATS.map((option) => ({ ...option, count: formatCounts.get(option.value) ?? 0 }))].map(
+            (option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={format === option.value}
+                onClick={() => selectFormat(option.value)}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40",
+                  format === option.value ? "bg-slate-800 text-slate-100" : "text-slate-400 hover:text-cyan-300",
+                )}
+              >
+                {option.label}
+                <span className="tabular-nums text-slate-500">{option.count}</span>
+              </button>
+            ),
+          )}
+        </div>
+        {tag !== "all" ? (
+          <button
+            type="button"
+            onClick={() => applyTagFilter("all")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 text-xs font-medium text-cyan-200 transition-colors hover:bg-cyan-500/20"
+          >
+            Tag: {tag}
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="sr-only">Clear tag filter</span>
+          </button>
+        ) : null}
+      </div>
+
       {paginationControls()}
 
       {filtered.length === 0 ? (
         <div className="rounded-lg border border-slate-800 bg-[#1a1a1a] px-5 py-10 text-center">
           <h2 className="mb-1 text-base font-semibold text-[#f5f5f5]">No matching news</h2>
-          <p className="text-sm text-slate-400">Try another source or search term.</p>
+          <p className="text-sm text-slate-400">Try another topic, source or search term.</p>
         </div>
       ) : (
         <div className="space-y-5">

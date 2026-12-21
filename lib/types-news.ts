@@ -1,3 +1,5 @@
+import type { NewsTopic } from "@/lib/news-topics"
+
 export interface NewsItem {
   id: string
   companyId: string | null
@@ -9,6 +11,7 @@ export interface NewsItem {
   createdAt: string | null
   tags: string[]
   aiAtlasTake: string
+  category: NewsTopic | null
   status?: string | null
 }
 

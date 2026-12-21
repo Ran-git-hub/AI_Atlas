@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react"
 import type { NewsItem } from "@/lib/types-news"
+import { NEWS_TOPICS, isNewsTopic, newsTopicLabel, type NewsTopic } from "@/lib/news-topics"
 import { httpUrlOrNull } from "@/lib/safe-url"
 import {
   Select,
@@ -100,6 +101,69 @@ function StatusCell({
 }
 
 /** The title links out only when the stored URL is a real http(s) address. */
+const NO_TOPIC = "none"
+
+function TopicCell({
+  id,
+  value,
+  onChanged,
+}: {
+  id: string
+  value: NewsTopic | null
+  onChanged: (id: string, category: NewsTopic | null) => void
+}) {
+  const [current, setCurrent] = useState<string>(value ?? NO_TOPIC)
+
+  async function handleChange(next: string) {
+    if (next === current) return
+    const prev = current
+    const category = isNewsTopic(next) ? next : null
+    setCurrent(next)
+    try {
+      const res = await fetch(`/api/admin/news/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category }),
+      })
+      const data = await res.json().catch(() => ({})) as {
+        ok?: boolean
+        error?: string
+      }
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`)
+      toast({ title: "Topic updated", description: category ? newsTopicLabel(category) : "Cleared." })
+      onChanged(id, category)
+    } catch (err) {
+      setCurrent(prev)
+      toast({
+        title: "Failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "destructive",
+      })
+    }
+  }
+
+  return (
+    <Select value={current} onValueChange={handleChange}>
+      <SelectTrigger
+        aria-label="Change topic"
+        className={`h-7 w-[170px] border-white/15 bg-[#181818] text-xs ${current === NO_TOPIC ? "text-[#8a8a8a]" : "text-[#f5f5f5]"}`}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="border-white/15 bg-[#181818] text-[#f5f5f5]">
+        <SelectItem value={NO_TOPIC} className="text-xs focus:bg-slate-800 focus:text-white">
+          No topic
+        </SelectItem>
+        {NEWS_TOPICS.map((topic) => (
+          <SelectItem key={topic.value} value={topic.value} className="text-xs focus:bg-slate-800 focus:text-white">
+            {topic.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 function NewsTitleLink({ url, title }: { url: string | null; title: string }) {
   const href = httpUrlOrNull(url)
   if (!href) return <span className="line-clamp-2 text-[#f5f5f5]">{title}</span>
@@ -143,14 +207,22 @@ export function AdminNewsTable({ items: rawItems }: { items: NewsItem[] }) {
   // the counts below read the corrected value without a round trip, since
   // both read `items`.
   const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({})
+  const [categoryOverrides, setCategoryOverrides] = useState<Record<string, NewsTopic | null>>({})
 
   const items = useMemo(
     () =>
-      rawItems.map((item) =>
-        statusOverrides[item.id] ? { ...item, status: statusOverrides[item.id] } : item,
-      ),
-    [rawItems, statusOverrides],
+      rawItems.map((item) => {
+        let next = item
+        if (statusOverrides[item.id]) next = { ...next, status: statusOverrides[item.id] }
+        if (item.id in categoryOverrides) next = { ...next, category: categoryOverrides[item.id] }
+        return next
+      }),
+    [rawItems, statusOverrides, categoryOverrides],
   )
+
+  const setCategoryOverride = useCallback((id: string, category: NewsTopic | null) => {
+    setCategoryOverrides((prev) => ({ ...prev, [id]: category }))
+  }, [])
 
   const setStatusOverride = useCallback((id: string, status: string) => {
     setStatusOverrides((prev) => ({ ...prev, [id]: status }))
@@ -162,6 +234,7 @@ export function AdminNewsTable({ items: rawItems }: { items: NewsItem[] }) {
   const [statusFilter, setStatusFilter] = useState<string[]>([])
   const [sourceFilter, setSourceFilter] = useState<string[]>([])
   const [addedFilter, setAddedFilter] = useState<string[]>([])
+  const [missingTopicOnly, setMissingTopicOnly] = useState(false)
 
   // Derive unique sources from items
   const allSources = useMemo(() => {
@@ -204,8 +277,11 @@ export function AdminNewsTable({ items: rawItems }: { items: NewsItem[] }) {
         addedFilter.includes(formatJobDay(item.createdAt)),
       )
     }
+    if (missingTopicOnly) {
+      result = result.filter((item) => item.status === "published" && !item.category)
+    }
     return result
-  }, [items, search, statusFilter, sourceFilter, addedFilter])
+  }, [items, search, statusFilter, sourceFilter, addedFilter, missingTopicOnly])
 
   // Reset page when filters change
   const displayItems = useMemo(() => {
@@ -225,14 +301,16 @@ export function AdminNewsTable({ items: rawItems }: { items: NewsItem[] }) {
   const pending = items.filter((i) => i.status === "pending").length
   const noise = items.filter((i) => i.status === "noise").length
   const uncategorized = items.filter((i) => !i.status).length
+  const publishedWithoutTopic = items.filter((i) => i.status === "published" && !i.category).length
   const activeFilters =
-    (search ? 1 : 0) + statusFilter.length + sourceFilter.length + addedFilter.length
+    (search ? 1 : 0) + statusFilter.length + sourceFilter.length + addedFilter.length + (missingTopicOnly ? 1 : 0)
 
   function clearFilters() {
     setSearch("")
     setStatusFilter([])
     setSourceFilter([])
     setAddedFilter([])
+    setMissingTopicOnly(false)
     setPage(1)
   }
 
@@ -255,6 +333,23 @@ export function AdminNewsTable({ items: rawItems }: { items: NewsItem[] }) {
         <span className="rounded-full bg-slate-500/15 px-2.5 py-1 text-slate-400">
           {items.length} total
         </span>
+        {publishedWithoutTopic > 0 ? (
+          <button
+            type="button"
+            aria-pressed={missingTopicOnly}
+            onClick={() => {
+              setMissingTopicOnly((value) => !value)
+              setPage(1)
+            }}
+            className={`rounded-full px-2.5 py-1 transition-colors ${
+              missingTopicOnly
+                ? "bg-cyan-500/25 text-cyan-200"
+                : "bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20"
+            }`}
+          >
+            {publishedWithoutTopic} published without a topic
+          </button>
+        ) : null}
       </div>
 
       {/* Toolbar */}
@@ -486,6 +581,9 @@ export function AdminNewsTable({ items: rawItems }: { items: NewsItem[] }) {
                 Status
               </th>
               <th className="px-3 py-2.5 text-left text-xs font-medium text-[#8a8a8a]">
+                Topic
+              </th>
+              <th className="px-3 py-2.5 text-left text-xs font-medium text-[#8a8a8a]">
                 Title
               </th>
               <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-[#8a8a8a] md:table-cell">
@@ -507,6 +605,14 @@ export function AdminNewsTable({ items: rawItems }: { items: NewsItem[] }) {
                     id={item.id}
                     value={item.status ?? ""}
                     onChanged={setStatusOverride}
+                  />
+                </td>
+                <td className="px-3 py-2">
+                  <TopicCell
+                    key={`${item.id}-${item.category ?? NO_TOPIC}`}
+                    id={item.id}
+                    value={item.category}
+                    onChanged={setCategoryOverride}
                   />
                 </td>
                 <td className="max-w-[300px] px-3 py-2">

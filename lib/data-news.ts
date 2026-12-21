@@ -2,6 +2,7 @@ import { CACHE_TAGS } from "@/lib/cache-tags"
 import { unstable_cache } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { createServiceRoleClient } from "@/lib/supabase/service-role"
+import { isNewsTopic, type NewsTopic } from "@/lib/news-topics"
 import type { NewsItem } from "@/lib/types-news"
 
 const TABLE = "AI_Atlas_News" as const
@@ -23,11 +24,12 @@ type NewsRow = {
   created_at: string | null
   tags: string[] | null
   ai_atlas_take?: string | null
+  category?: string | null
   status?: string | null
 }
 
 const NEWS_SELECT =
-  "id, company_id, title, summary, url, source_name, published_at, created_at, tags, ai_atlas_take, status" as const
+  "id, company_id, title, summary, url, source_name, published_at, created_at, tags, ai_atlas_take, category, status" as const
 
 const SOURCE_TAG_KEYS = new Set(["the decoder", "venturebeat"])
 
@@ -61,6 +63,7 @@ function mapNewsRow(row: NewsRow): NewsItem {
     createdAt: row.created_at,
     tags: normalizeTags(row.tags),
     aiAtlasTake: row.ai_atlas_take?.trim() ?? "",
+    category: isNewsTopic(row.category) ? row.category : null,
     status: (row.status ?? "").trim().toLowerCase() || null,
   }
 }
@@ -180,6 +183,24 @@ export async function updateNewsStatus(
     .eq("id", id)
   if (error) {
     console.error("[news] updateNewsStatus", error.message)
+    return { ok: false, error: error.message }
+  }
+  return { ok: true }
+}
+
+/** Set or clear the Signals topic of a single news item (admin only). */
+export async function updateNewsCategory(
+  id: string,
+  category: NewsTopic | null,
+): Promise<{ ok: boolean; error?: string }> {
+  const supabase = createServiceRoleClient()
+  if (!supabase) return { ok: false, error: "Service role not available" }
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ category })
+    .eq("id", id)
+  if (error) {
+    console.error("[news] updateNewsCategory", error.message)
     return { ok: false, error: error.message }
   }
   return { ok: true }

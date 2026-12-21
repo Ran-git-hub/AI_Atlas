@@ -2,6 +2,7 @@ import { CACHE_TAGS } from "@/lib/cache-tags"
 import { unstable_cache } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { createServiceRoleClient } from "@/lib/supabase/service-role"
+import { canonicalSourceName } from "@/lib/news-sources"
 import { isNewsTopic, type NewsTopic } from "@/lib/news-topics"
 import type { NewsItem } from "@/lib/types-news"
 
@@ -58,7 +59,7 @@ function mapNewsRow(row: NewsRow): NewsItem {
     title: row.title,
     summary: row.summary ?? "",
     url: row.url,
-    sourceName: row.source_name?.trim() || "Unknown source",
+    sourceName: canonicalSourceName(row.source_name ?? "") || "Unknown source",
     publishedAt: row.published_at,
     createdAt: row.created_at,
     tags: normalizeTags(row.tags),

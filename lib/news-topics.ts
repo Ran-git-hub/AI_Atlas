@@ -33,10 +33,20 @@ export function isNewsFormat(value: unknown): value is NewsFormat {
   return NEWS_FORMATS.some((format) => format.value === value)
 }
 
-/** Derived from what the news pipeline already writes: its podcast and builders tags, and "<name> on X" sources. */
+function isXPost(url: string | null): boolean {
+  if (!url) return false
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "")
+    return host === "x.com" || host === "twitter.com"
+  } catch {
+    return false
+  }
+}
+
+/** Derived from what the news pipeline already writes: its podcast and builders tags, and links to X posts. */
 export function newsFormat(item: NewsItem): NewsFormat {
   const tags = item.tags.map((tag) => tag.toLowerCase())
   if (tags.includes("podcast")) return "podcast"
-  if (tags.includes("builders") || / on x$/i.test(item.sourceName)) return "builder"
+  if (tags.includes("builders") || isXPost(item.url)) return "builder"
   return "article"
 }

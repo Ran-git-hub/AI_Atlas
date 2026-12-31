@@ -1,5 +1,7 @@
+import { Award, Link2, Newspaper } from "lucide-react"
 import { OpenUseCaseDetailButton } from "@/components/blog/open-use-case-detail-button"
-import type { WeeklyReportContent } from "@/lib/types-weekly-report"
+import type { WeeklyReportCaseRef, WeeklyReportContent } from "@/lib/types-weekly-report"
+import { formatAtlasDate } from "@/lib/format-date"
 import { cn } from "@/lib/utils"
 import { WeeklyReportStats } from "./weekly-report-stats"
 import { WeeklyReportHighlightCard } from "./weekly-report-highlight"
@@ -81,6 +83,42 @@ function SectionHeader({
   )
 }
 
+const CHIP_STYLE: React.CSSProperties = {
+  borderColor: "rgba(255,255,255,0.08)",
+  backgroundColor: "rgba(255,255,255,0.04)",
+  color: "#f5f5f5",
+}
+
+const CASE_TITLE_STYLE: React.CSSProperties = {
+  color: INDEX_USE_CASE_GREEN,
+  textDecoration: "underline",
+  textDecorationColor: "rgba(67, 204, 147, 0.35)",
+  textUnderlineOffset: "3px",
+}
+
+function CaseRefList({ heading, items }: { heading: string; items: WeeklyReportCaseRef[] }) {
+  if (items.length === 0) return null
+  return (
+    <div>
+      <h3 className="mb-2 text-[11px] font-medium uppercase tracking-wider text-slate-400">{heading}</h3>
+      <ul className="grid gap-1.5 md:grid-cols-2">
+        {items.map((c) => (
+          <li key={c.id} className="rounded-lg border border-slate-800 bg-[#121212] px-3 py-2">
+            <OpenUseCaseDetailButton
+              variant="title"
+              useCaseId={c.id}
+              linkText={c.title}
+              style={CASE_TITLE_STYLE}
+              className="block w-full min-w-0 cursor-pointer overflow-hidden text-left text-base font-medium leading-snug [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] hover:opacity-90"
+            />
+            {c.country ? <p className="mt-0.5 text-xs text-slate-400">{c.country}</p> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export function WeeklyReportContentRenderer({
   content,
   relatedCaseIds,
@@ -89,6 +127,11 @@ export function WeeklyReportContentRenderer({
   relatedCaseIds: string[]
 }) {
   const hasRelated = relatedCaseIds.length > 0
+  const { pick, dataContext, relatedNews } = content
+  const hasDataContext =
+    dataContext.sameCompanyUCs.length > 0 ||
+    dataContext.sameIndustryUCs.length > 0 ||
+    dataContext.multiDeploymentPattern.length > 0
 
   return (
     <div className="space-y-6">
@@ -97,6 +140,48 @@ export function WeeklyReportContentRenderer({
       <section>
         <WeeklyReportStats overview={content.overview} />
       </section>
+
+      {pick && (
+        <WeeklyReportIndexPanel>
+          <SectionHeader
+            title="Pick of the Week"
+            titleClassName="text-[#43cc93]"
+            iconClassName="text-[#43cc93]"
+            titleStyle={{ color: INDEX_USE_CASE_GREEN }}
+            iconWrapperStyle={{ color: INDEX_USE_CASE_GREEN }}
+            icon={<Award className="h-4 w-4 shrink-0" aria-hidden />}
+          />
+          <OpenUseCaseDetailButton
+            variant="title"
+            useCaseId={pick.id}
+            linkText={pick.title}
+            style={CASE_TITLE_STYLE}
+            className="block w-full min-w-0 cursor-pointer text-left text-xl font-semibold leading-snug hover:opacity-90"
+          />
+          {[pick.company, pick.country, pick.industry].some(Boolean) && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {[pick.company, pick.country, pick.industry].filter(Boolean).map((v) => (
+                <span key={v} className="rounded border px-2 py-0.5 text-xs" style={CHIP_STYLE}>
+                  {v}
+                </span>
+              ))}
+            </div>
+          )}
+          {pick.editorial && (
+            <div className="mt-4 space-y-3">
+              {pick.editorial
+                .split(/\n+/)
+                .map((para) => para.trim())
+                .filter(Boolean)
+                .map((para, i) => (
+                  <p key={i} className="text-base leading-relaxed text-slate-300">
+                    {para}
+                  </p>
+                ))}
+            </div>
+          )}
+        </WeeklyReportIndexPanel>
+      )}
 
       {/* Highlights — Index `/use-cases` table theme */}
       {content.highlights && content.highlights.length > 0 && (
@@ -144,6 +229,68 @@ export function WeeklyReportContentRenderer({
               </div>
             ))}
           </div>
+        </WeeklyReportIndexPanel>
+      )}
+
+      {hasDataContext && (
+        <WeeklyReportIndexPanel>
+          <SectionHeader title="Data Context" icon={<Link2 className="h-4 w-4 shrink-0" aria-hidden />} />
+          <div className="space-y-4">
+            <CaseRefList
+              heading={pick?.company ? `More from ${pick.company}` : "Same organization"}
+              items={dataContext.sameCompanyUCs}
+            />
+            <CaseRefList
+              heading={pick?.industry ? `More in ${pick.industry}` : "Same industry"}
+              items={dataContext.sameIndustryUCs}
+            />
+            {dataContext.multiDeploymentPattern.length > 0 && (
+              <div>
+                <h3 className="mb-2 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  Organizations with 3+ use cases in the last 90 days
+                </h3>
+                <ul className="flex flex-wrap gap-1.5">
+                  {dataContext.multiDeploymentPattern.map((m) => (
+                    <li key={m.companyName} className="rounded border px-2 py-0.5 text-xs" style={CHIP_STYLE}>
+                      {m.companyName} · {m.publishedUCsLast90d}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </WeeklyReportIndexPanel>
+      )}
+
+      {relatedNews.length > 0 && (
+        <WeeklyReportIndexPanel glow="cyan">
+          <SectionHeader
+            title="Related News"
+            titleClassName="text-cyan-400"
+            iconClassName="text-cyan-400"
+            titleStyle={{ color: TRENDS_CYAN }}
+            iconWrapperStyle={{ color: TRENDS_CYAN }}
+            icon={<Newspaper className="h-4 w-4 shrink-0" aria-hidden />}
+          />
+          <ul className="space-y-1.5">
+            {relatedNews.map((n) => (
+              <li key={n.id || n.url} className="rounded-lg border border-slate-800 bg-[#1a1a1a] px-3 py-2">
+                <a
+                  href={n.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-base font-medium leading-snug text-cyan-400 underline decoration-cyan-400/35 underline-offset-[3px] hover:opacity-90"
+                >
+                  {n.title}
+                </a>
+                {(n.sourceName || n.publishedAt) && (
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    {[n.sourceName, formatAtlasDate(n.publishedAt)].filter(Boolean).join(" · ")}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
         </WeeklyReportIndexPanel>
       )}
 

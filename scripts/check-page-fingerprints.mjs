@@ -160,7 +160,7 @@ async function enumerate(type) {
   }
   if (type === "sector") return SECTORS.map((s) => s.slug)
   const rows = await fetchAllRows("AI_Atlas_Blog_Posts", "id,slug,related_case_ids", (q) =>
-    q.eq("post_kind", "article"),
+    q.eq("post_kind", "article").eq("is_visible", true),
   )
   const slugs = []
   for (const r of rows) {

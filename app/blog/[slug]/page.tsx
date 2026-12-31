@@ -105,7 +105,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
                 {formatWeekRange(post.weekStart, post.weekEnd)}
               </div>
             ) : (
-              <div className="mb-3 text-sm text-cyan-400">Article · {formatArticleMeta(post.publishedAt)}</div>
+              <div className="mb-3 text-sm text-cyan-400">{formatArticleMeta(post.publishedAt)}</div>
             )}
 
             <h1 className="mb-3 text-pretty text-3xl font-bold leading-tight text-[#f5f5f5] md:text-4xl">

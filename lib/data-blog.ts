@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server"
 import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import { normalizeWeeklyReportContent } from "@/lib/normalize-weekly-report-content"
 import type {
+  AdminBlogPost,
   BlogArticleContent,
   BlogPost,
   BlogPostKind,
@@ -148,19 +149,6 @@ function blogPostToListItem(p: BlogPost): BlogPostListItem {
   }
 }
 
-/** List sort: weeklies by `week_start` (matches cyan date range on /blog); articles by `published_at`. */
-function blogListSortKeyMs(post: BlogPostListItem): number {
-  if (post.postKind === "weekly_report") {
-    const d = post.weekStart ?? post.weekEnd
-    if (d) {
-      const t = Date.parse(`${d}T12:00:00Z`)
-      if (!Number.isNaN(t)) return t
-    }
-  }
-  const t = Date.parse(post.publishedAt)
-  return Number.isNaN(t) ? 0 : t
-}
-
 function parseArticleContent(raw: unknown): BlogArticleContent {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {}
   return {
@@ -197,9 +185,8 @@ function mapFullRow(row: BlogRow): BlogPost {
  * service-role key exists the read simply goes uncached rather than into the
  * cache scope.
  *
- * Both roles see the same 25 rows - checked against the REST endpoint with each
- * key - so caching the service-role result publishes nothing that anon could
- * not already read.
+ * The service role also sees hidden posts, so every public read here filters on
+ * is_visible, the same condition the anon policy enforces.
  */
 async function fetchBlogListItems(
   supabase: SupabaseClient,
@@ -207,6 +194,7 @@ async function fetchBlogListItems(
   const { data, error } = await supabase
     .from(TABLE)
     .select(LIST_SELECT)
+    .eq("is_visible", true)
     .order("published_at", { ascending: false })
 
   if (error) throw new Error(`[blog] getBlogPosts: ${error.message}`)
@@ -219,7 +207,7 @@ const getCachedBlogListItems = unstable_cache(
     if (!supabase) throw new Error("service role client unavailable")
     return fetchBlogListItems(supabase)
   },
-  ["blog-posts-v1"],
+  ["blog-posts-v2"],
   { revalidate: DETAIL_REVALIDATE_SECONDS, tags: [CACHE_TAGS.blog] },
 )
 
@@ -228,14 +216,12 @@ export async function getBlogPosts(): Promise<BlogPostListItem[]> {
     ? await getCachedBlogListItems()
     : await fetchBlogListItems(await createClient())
 
-  let merged = [...remote].sort((a, b) => blogListSortKeyMs(b) - blogListSortKeyMs(a))
-
-  if (merged.length === 0 && allowStubWeeklyWhenMissing()) {
+  if (remote.length === 0 && allowStubWeeklyWhenMissing()) {
     const stub = buildStubWeeklyBlogPost("weekly-2026-04-04")
-    if (stub) merged = [blogPostToListItem(stub)]
+    if (stub) return [blogPostToListItem(stub)]
   }
 
-  return merged
+  return remote
 }
 
 /** See fetchBlogListItems for why this takes a client rather than making one. */
@@ -245,6 +231,7 @@ async function fetchBlogRelatedItems(
   const { data, error } = await supabase
     .from(TABLE)
     .select(RELATED_SELECT)
+    .eq("is_visible", true)
     .order("published_at", { ascending: false })
 
   if (error) throw new Error(`[blog] getBlogPostsWithRelatedCaseIds: ${error.message}`)
@@ -257,20 +244,18 @@ const getCachedBlogRelatedItems = unstable_cache(
     if (!supabase) throw new Error("service role client unavailable")
     return fetchBlogRelatedItems(supabase)
   },
-  ["blog-posts-related-v1"],
+  ["blog-posts-related-v2"],
   { revalidate: DETAIL_REVALIDATE_SECONDS, tags: [CACHE_TAGS.blog] },
 )
 
 export async function getBlogPostsWithRelatedCaseIds(): Promise<BlogPostRelatedItem[]> {
-  const remote = createServiceRoleClient()
-    ? await getCachedBlogRelatedItems()
-    : await fetchBlogRelatedItems(await createClient())
-
-  return [...remote].sort((a, b) => blogListSortKeyMs(b) - blogListSortKeyMs(a))
+  return createServiceRoleClient()
+    ? getCachedBlogRelatedItems()
+    : fetchBlogRelatedItems(await createClient())
 }
 
 async function fetchBlogRowBySlug(supabase: SupabaseClient, slugNorm: string): Promise<BlogRow | null> {
-  const { data, error } = await supabase.from(TABLE).select("*").eq("slug", slugNorm).maybeSingle()
+  const { data, error } = await supabase.from(TABLE).select("*").eq("slug", slugNorm).eq("is_visible", true).maybeSingle()
   if (error) throw new Error(`[blog] getBlogPostBySlug: ${error.message}`)
   return (data as BlogRow | null) ?? null
 }
@@ -282,7 +267,7 @@ const getCachedBlogRowBySlug = unstable_cache(
     if (!supabase) throw new Error("service role client unavailable")
     return fetchBlogRowBySlug(supabase, slugNorm)
   },
-  ["blog-post-by-slug-v1"],
+  ["blog-post-by-slug-v2"],
   { revalidate: DETAIL_REVALIDATE_SECONDS, tags: [CACHE_TAGS.blog] },
 )
 
@@ -317,6 +302,7 @@ export async function getAdjacentBlogPosts(post: BlogPost): Promise<{
       supabase
         .from(TABLE)
         .select(LIST_SELECT)
+        .eq("is_visible", true)
         .eq("post_kind", "weekly_report")
         .lt("week_start", post.weekStart)
         .order("week_start", { ascending: false })
@@ -325,6 +311,7 @@ export async function getAdjacentBlogPosts(post: BlogPost): Promise<{
       supabase
         .from(TABLE)
         .select(LIST_SELECT)
+        .eq("is_visible", true)
         .eq("post_kind", "weekly_report")
         .gt("week_start", post.weekStart)
         .order("week_start", { ascending: true })
@@ -342,6 +329,7 @@ export async function getAdjacentBlogPosts(post: BlogPost): Promise<{
     supabase
       .from(TABLE)
       .select(LIST_SELECT)
+      .eq("is_visible", true)
       .eq("post_kind", "article")
       .lt("published_at", post.publishedAt)
       .order("published_at", { ascending: false })
@@ -350,6 +338,7 @@ export async function getAdjacentBlogPosts(post: BlogPost): Promise<{
     supabase
       .from(TABLE)
       .select(LIST_SELECT)
+      .eq("is_visible", true)
       .eq("post_kind", "article")
       .gt("published_at", post.publishedAt)
       .order("published_at", { ascending: true })
@@ -379,6 +368,7 @@ export async function getBlogPostOgSummary(slug: string): Promise<{
       .from(TABLE)
       .select("post_kind, title, week_start, week_end, published_at")
       .eq("slug", normalizeBlogSlugParam(slug))
+      .eq("is_visible", true)
       .maybeSingle()
 
     if (error || !data) return null
@@ -400,4 +390,39 @@ export async function getBlogPostOgSummary(slug: string): Promise<{
     console.error("[blog] getBlogPostOgSummary", e)
     return null
   }
+}
+
+/** Every post, hidden ones included (admin only). */
+export async function getAdminBlogPosts(): Promise<AdminBlogPost[]> {
+  const supabase = createServiceRoleClient()
+  if (!supabase) throw new Error("[blog] getAdminBlogPosts: service role client unavailable")
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select("id, post_kind, slug, title, published_at, is_visible")
+    .order("published_at", { ascending: false })
+
+  if (error) throw new Error(`[blog] getAdminBlogPosts: ${error.message}`)
+  return data.map((row) => ({
+    id: row.id,
+    postKind: asKind(row.post_kind),
+    slug: row.slug,
+    title: row.title,
+    publishedAt: row.published_at,
+    isVisible: row.is_visible,
+  }))
+}
+
+/** Show or hide one post on the public site (admin only). */
+export async function updateBlogVisibility(
+  id: string,
+  isVisible: boolean,
+): Promise<{ ok: boolean; error?: string }> {
+  const supabase = createServiceRoleClient()
+  if (!supabase) return { ok: false, error: "Service role not available" }
+  const { data, error } = await supabase.from(TABLE).update({ is_visible: isVisible }).eq("id", id).select("id")
+  if (error) {
+    console.error("[blog] updateBlogVisibility", error.message)
+    return { ok: false, error: error.message }
+  }
+  return data.length === 1 ? { ok: true } : { ok: false, error: "Post not found" }
 }

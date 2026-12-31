@@ -14,6 +14,21 @@ function omitNode<T extends { node?: unknown }>({ node, ...rest }: T): Omit<T, "
   return rest
 }
 
+type HastNode = { value?: string; children?: unknown[] }
+
+function nodeText(node: HastNode | undefined): string {
+  return node?.value ?? (node?.children ?? []).map((child) => nodeText(child as HastNode)).join("")
+}
+
+function headingId(node: HastNode | undefined): string | undefined {
+  const id = nodeText(node)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "-")
+  return id || undefined
+}
+
 const mdComponents: Components = {
   h1: ({ className, ...props }) => (
     <h1
@@ -23,12 +38,17 @@ const mdComponents: Components = {
   ),
   h2: ({ className, ...props }) => (
     <h2
-      className={cn("mb-2 mt-6 border-b border-slate-800 pb-1.5 text-xl font-semibold text-[#f5f5f5]", className)}
+      id={headingId(props.node)}
+      className={cn("mb-2 mt-6 scroll-mt-24 border-b border-slate-800 pb-1.5 text-xl font-semibold text-[#f5f5f5]", className)}
       {...omitNode(props)}
     />
   ),
   h3: ({ className, ...props }) => (
-    <h3 className={cn("mb-2 mt-5 text-lg font-semibold text-slate-100", className)} {...omitNode(props)} />
+    <h3
+      id={headingId(props.node)}
+      className={cn("mb-2 mt-5 scroll-mt-24 text-lg font-semibold text-slate-100", className)}
+      {...omitNode(props)}
+    />
   ),
   h4: ({ className, ...props }) => (
     <h4 className={cn("mb-2 mt-4 text-base font-semibold text-slate-200", className)} {...omitNode(props)} />
@@ -103,8 +123,8 @@ const mdComponents: Components = {
     )
   },
   img: ({ className, alt, ...props }) => (
-    <span className="mb-3 block">
-      <img className={cn("max-h-[min(70vh,32rem)] max-w-full rounded-md border border-slate-800", className)} alt={alt ?? ""} {...omitNode(props)} />
+    <span className="-mx-4 mb-3 block md:mx-0">
+      <img className={cn("h-auto max-w-[min(100%,34.5rem)] border-slate-800 md:rounded-md md:border", className)} alt={alt ?? ""} {...omitNode(props)} />
     </span>
   ),
   strong: ({ className, ...props }) => (

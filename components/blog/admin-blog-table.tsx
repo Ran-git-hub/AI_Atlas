@@ -126,7 +126,7 @@ export function AdminBlogTable({ posts: initialPosts }: { posts: AdminBlogPost[]
         <span className="rounded-full bg-slate-500/15 px-2.5 py-1 text-slate-400">{posts.length} total</span>
       </div>
       <p className="mb-4 text-xs text-[#8a8a8a]">
-        New posts start hidden. Changes reach the public site at the next cache refresh, 10:30 or 22:30 UTC.
+        Click a title to preview the page. New posts start hidden. Changes reach the public site at the next cache refresh, 10:30 or 22:30 UTC.
       </p>
 
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -193,18 +193,14 @@ export function AdminBlogTable({ posts: initialPosts }: { posts: AdminBlogPost[]
                   </Select>
                 </td>
                 <td className="px-3 py-2">
-                  {post.isVisible ? (
-                    <a
-                      href={`/blog/${post.slug}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="line-clamp-2 text-[#f5f5f5] hover:text-cyan-300"
-                    >
-                      {post.title}
-                    </a>
-                  ) : (
-                    <span className="line-clamp-2 text-[#8a8a8a]">{post.title}</span>
-                  )}
+                  <a
+                    href={`/admin/blog/preview/${post.slug}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`line-clamp-2 hover:text-cyan-300 ${post.isVisible ? "text-[#f5f5f5]" : "text-[#8a8a8a]"}`}
+                  >
+                    {post.title}
+                  </a>
                 </td>
                 <td className="hidden px-3 py-2 text-xs text-[#8a8a8a] sm:table-cell">{KINDS[post.postKind]}</td>
                 <td className="hidden whitespace-nowrap px-3 py-2 text-xs tabular-nums text-[#8a8a8a] sm:table-cell">

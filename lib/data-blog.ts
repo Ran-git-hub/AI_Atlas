@@ -412,6 +412,15 @@ export async function getAdminBlogPosts(): Promise<AdminBlogPost[]> {
   }))
 }
 
+/** One post whether visible or hidden, read fresh for the admin preview. */
+export async function getAdminBlogPostBySlug(slug: string): Promise<BlogPost | null> {
+  const supabase = createServiceRoleClient()
+  if (!supabase) throw new Error("[blog] getAdminBlogPostBySlug: service role client unavailable")
+  const { data, error } = await supabase.from(TABLE).select("*").eq("slug", normalizeBlogSlugParam(slug)).maybeSingle()
+  if (error) throw new Error(`[blog] getAdminBlogPostBySlug: ${error.message}`)
+  return data ? mapFullRow(data as BlogRow) : null
+}
+
 /** Show or hide one post on the public site (admin only). */
 export async function updateBlogVisibility(
   id: string,

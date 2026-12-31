@@ -130,7 +130,7 @@ const blogSearchInput = z.object({
   kind: z
     .enum(["weekly_report", "article"])
     .optional()
-    .describe("'weekly_report' for the weekly roundups, 'article' for feature articles."),
+    .describe("'article' for feature articles. Weekly reports are not currently public, so 'weekly_report' finds nothing."),
   limit: limitField(DEFAULT_LIMIT, MAX_LIMIT),
 })
 
@@ -603,8 +603,8 @@ export function registerAtlasTools(server: McpServer) {
     {
       title: "Search AI Atlas blog",
       description:
-        "Search AI Atlas blog posts: weekly reports (new cases and trends of the week) and feature articles. " +
-        "Filter by keyword, exact tag or kind ('weekly_report' or 'article'). Returns slug, title, summary, tags, kind, published_at and atlas_url. " +
+        "Search AI Atlas blog posts, which are feature articles. " +
+        "Filter by keyword, exact tag or kind. Returns slug, title, summary, tags, kind, published_at and atlas_url. " +
         "Call get_blog_post with a slug to read the full text.",
       inputSchema: blogSearchInput,
       annotations: READ_ONLY_ANNOTATIONS,

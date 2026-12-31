@@ -17,7 +17,7 @@ export function IndustryRelatedReports({ reports }: { reports: BlogPostRelatedIt
         <div>
           <h2 className="text-xl font-semibold text-[#f5f5f5]">Related Reports</h2>
           <p className="mt-1 text-sm text-slate-400">
-            Industry deep dives and weekly updates linked to this industry.
+            Industry deep dives linked to this industry.
           </p>
         </div>
         <Link href="/blog" className="text-sm font-medium text-[#43cc93] transition-colors hover:text-[#7ee2b5]">

@@ -75,6 +75,7 @@ export function AdminBlogTable({ posts: initialPosts }: { posts: AdminBlogPost[]
   const [search, setSearch] = useState("")
   const [visibility, setVisibility] = useState(ALL)
   const [kind, setKind] = useState(ALL)
+  const [savingIds, setSavingIds] = useState<string[]>([])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -94,6 +95,7 @@ export function AdminBlogTable({ posts: initialPosts }: { posts: AdminBlogPost[]
 
   async function handleChange(post: AdminBlogPost, isVisible: boolean) {
     setPostVisibility(post.id, isVisible)
+    setSavingIds((prev) => [...prev, post.id])
     try {
       const res = await fetch(`/api/admin/blog/${encodeURIComponent(post.id)}`, {
         method: "PATCH",
@@ -104,7 +106,7 @@ export function AdminBlogTable({ posts: initialPosts }: { posts: AdminBlogPost[]
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`)
       toast({
         title: `Set to ${isVisible ? "visible" : "hidden"}`,
-        description: `The public site updates at the next cache refresh, ${nextRefreshTime()}.`,
+        description: `The public site should update at the cache refresh on ${nextRefreshTime()}.`,
       })
     } catch (err) {
       setPostVisibility(post.id, post.isVisible)
@@ -113,6 +115,8 @@ export function AdminBlogTable({ posts: initialPosts }: { posts: AdminBlogPost[]
         description: err instanceof Error ? err.message : "Unknown error",
         variant: "destructive",
       })
+    } finally {
+      setSavingIds((prev) => prev.filter((id) => id !== post.id))
     }
   }
 
@@ -126,7 +130,7 @@ export function AdminBlogTable({ posts: initialPosts }: { posts: AdminBlogPost[]
         <span className="rounded-full bg-slate-500/15 px-2.5 py-1 text-slate-400">{posts.length} total</span>
       </div>
       <p className="mb-4 text-xs text-[#8a8a8a]">
-        Click a title to preview the page. New posts start hidden. Changes reach the public site at the next cache refresh, 10:30 or 22:30 UTC.
+        Click a title to preview the page. New posts start hidden. Changes reach the public site at a cache refresh, 10:30 or 22:30 UTC. If anything was edited shortly before one, they can wait for the next.
       </p>
 
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -176,6 +180,7 @@ export function AdminBlogTable({ posts: initialPosts }: { posts: AdminBlogPost[]
                   <Select
                     value={post.isVisible ? "visible" : "hidden"}
                     onValueChange={(next) => handleChange(post, next === "visible")}
+                    disabled={savingIds.includes(post.id)}
                   >
                     <SelectTrigger
                       aria-label={`Visibility of ${post.title}`}

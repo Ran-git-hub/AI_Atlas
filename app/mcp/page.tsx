@@ -57,13 +57,13 @@ const TOOLS: Array<{ name: string; does: string; example: string }> = [
   },
   {
     name: "search_blog",
-    does: "Find weekly reports and feature articles.",
+    does: "Find feature articles.",
     example: "Is there a blog post on AI safety?",
   },
   {
     name: "get_blog_post",
     does: "Read a blog post in full, with the links it cites.",
-    example: "Summarise the latest weekly report.",
+    example: "Summarise the latest blog article.",
   },
 ]
 

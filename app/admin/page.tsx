@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { Activity, Layers3, LogOut, Megaphone, Newspaper, Plug, Users } from "lucide-react"
+import { Activity, FileText, Layers3, LogOut, Megaphone, Newspaper, Plug, Users } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 import { Toaster } from "@/components/ui/toaster"
 
@@ -19,6 +19,13 @@ const tiles = [
     icon: Newspaper,
     color: "#60a5fa",
     href: "/admin/news",
+  },
+  {
+    label: "Blog",
+    description: "Choose which blog posts are visible on the public site",
+    icon: FileText,
+    color: "#fb923c",
+    href: "/admin/blog",
   },
   {
     label: "Weekly Ops",

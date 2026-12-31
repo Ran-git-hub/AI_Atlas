@@ -1,6 +1,7 @@
 # AI Atlas
 
 [![mcptry](https://mcptry.com/badge/app.ai-atlas/ai-atlas)](https://mcptry.com/servers/app.ai-atlas/ai-atlas)
+[![AI Atlas MCP on mcprush](https://mcprush.com/badge/ai-atlas-mcp/score.svg)](https://mcprush.com/to/ai-atlas-mcp?ref=badge)
 
 AI Atlas is a public web app for exploring real-world AI use cases across companies, industries, and countries.
 

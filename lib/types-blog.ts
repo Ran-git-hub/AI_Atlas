@@ -21,6 +21,15 @@ export interface BlogPostListItem {
   publishedAt: string
 }
 
+export interface AdminBlogPost {
+  id: string
+  postKind: BlogPostKind
+  slug: string
+  title: string
+  publishedAt: string
+  isVisible: boolean
+}
+
 export interface BlogPostRelatedItem extends BlogPostListItem {
   relatedCaseIds: string[]
 }

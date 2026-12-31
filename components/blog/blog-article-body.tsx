@@ -124,7 +124,7 @@ const mdComponents: Components = {
   },
   img: ({ className, alt, ...props }) => (
     <span className="-mx-4 mb-3 block md:mx-0">
-      <img className={cn("h-auto max-w-[min(100%,34.5rem)] border-slate-800 md:rounded-md md:border", className)} alt={alt ?? ""} {...omitNode(props)} />
+      <img className={cn("mx-auto h-auto max-w-[min(100%,26rem)] border-slate-800 md:rounded-md md:border", className)} alt={alt ?? ""} {...omitNode(props)} />
     </span>
   ),
   strong: ({ className, ...props }) => (
